@@ -20,6 +20,12 @@ import {
   ArrowRight,
 } from "lucide-react";
 import Link from "next/link";
+import multi from "@/data/model_multi.json";
+import {
+  DifferentialResultsCharts,
+  ConfusionTable,
+  DiseaseProfileTable,
+} from "@/components/charts/DifferentialCharts";
 import { cn } from "@/lib/utils";
 
 const fadeUp = {
@@ -325,6 +331,37 @@ export default function InsightsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      </motion.section>
+
+      {/* Differential model: Sarcoidosis vs TB vs Lymphoma */}
+      <motion.section {...fadeUp} className="mb-12 rounded-2xl border border-border bg-card p-6 md:p-8">
+        <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary mb-1">
+          Differential Model · Beta
+        </span>
+        <h2 className="font-serif text-2xl md:text-3xl font-medium text-foreground mb-1">
+          Sarcoidosis vs. Tuberculosis vs. Lymphoma
+        </h2>
+        <p className="text-[14px] text-muted-foreground mb-6">
+          {multi.results.cases} published cases ({multi.results.per_disease.map((d) => `${d.cases} ${d.disease === "Other" ? "other look-alikes" : d.disease.toLowerCase()}`).join(", ")}).
+          Leave-one-out test: the right disease was picked {Math.round(multi.results.accuracy * 100)}% of the time
+          (balanced accuracy {Math.round(multi.results.balanced_accuracy * 100)}%).
+        </p>
+        <DifferentialResultsCharts />
+
+        <h3 className="font-serif text-xl font-medium text-foreground mt-10 mb-3">What the model answered vs. the real diagnosis</h3>
+        <ConfusionTable />
+
+        <h3 className="font-serif text-xl font-medium text-foreground mt-10 mb-3">How often each finding appears in each disease</h3>
+        <DiseaseProfileTable />
+
+        <div className="mt-8 rounded-xl border border-[#E3A21A]/40 bg-[#E3A21A]/[0.08] p-5">
+          <span className="block text-[13px] font-semibold text-foreground mb-2">Read these results with care</span>
+          <ul className="list-disc pl-5 space-y-1 text-[13px] text-muted-foreground">
+            {multi.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
         </div>
       </motion.section>
 

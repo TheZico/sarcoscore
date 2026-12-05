@@ -4,6 +4,10 @@ import React from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import model from "@/data/model.json";
+import multi from "@/data/model_multi.json";
+
+const multiCases = multi.results.cases;
+const multiAcc = Math.round(multi.results.accuracy * 100);
 import { useAuth } from "@/lib/auth";
 import { canUseQuickCalculator } from "@/lib/rls";
 import {
@@ -427,6 +431,36 @@ export default function MethodPage() {
                 Likelihood % with transparent item-by-item breakdown
               </div>
             </div>
+          </div>
+        </motion.section>
+
+        {/* 7b. Differential model */}
+        <motion.section {...fadeUp} className="rounded-2xl border border-border bg-card p-6 md:p-8">
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary mb-1">
+            Differential · Beta
+          </span>
+          <h2 className="font-serif text-2xl font-medium text-foreground mb-3">
+            Which disease could it be? (Sarcoidosis vs. TB vs. Lymphoma)
+          </h2>
+          <div className="space-y-3 text-[16px] leading-relaxed text-foreground/90">
+            <p>
+              A second model ranks sarcoidosis against its two main look-alikes, tuberculosis and lymphoma,
+              plus an &ldquo;other&rdquo; group. It uses the same findings the doctor enters above, plus the TB test and hemoglobin.
+            </p>
+            <p>
+              <strong>How it learns:</strong> for each disease it counts how often each finding is present in that
+              disease&apos;s published cases (a Naive Bayes model). Where a disease has few records for a finding,
+              a rough expert starting value fills the gap.
+            </p>
+            <p>
+              <strong>How it answers:</strong> all four start equal (25% each). Each finding the patient has makes the
+              diseases where it is common more likely and the others less likely. The four percentages always add up to 100%.
+            </p>
+            <p>
+              <strong>How it was tested:</strong> leave-one-out cross-validation on {multiCases} cases: each case was
+              predicted by a model built without it. The right disease was picked {multiAcc}% of the time. See Insights for
+              results per disease and the data warnings.
+            </p>
           </div>
         </motion.section>
 

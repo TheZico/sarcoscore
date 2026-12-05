@@ -11,6 +11,8 @@ import { canUseQuickCalculator } from "@/lib/rls";
 import { SymptomGroup } from "@/components/SymptomGroup";
 import { LabInput } from "@/components/LabInput";
 import { ResultCard } from "@/components/ResultCard";
+import { DifferentialCard } from "@/components/DifferentialCard";
+import { differential, fromChecker, TbTest } from "@/lib/differential";
 import { RotateCcw, Sparkles, ChevronUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +51,8 @@ export default function CheckPatientPage() {
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
   const [labStrings, setLabStrings] = useState<Record<string, string>>({});
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [tbTest, setTbTest] = useState<TbTest>("not_done");
+  const [hbString, setHbString] = useState("");
   const [, setScoringTick] = useState(0);
 
   useEffect(() => {
@@ -131,6 +135,16 @@ export default function CheckPatientPage() {
     [selectedSymptoms, numericLabs, effectiveScoring.features, effectiveScoring.labs]
   );
 
+  const diff = useMemo(() => {
+    const hb = hbString.trim() === "" ? undefined : Number.parseFloat(hbString);
+    return differential(
+      fromChecker(selectedSymptoms, numericLabs, {
+        tbTest,
+        hemoglobin: hb === undefined || Number.isNaN(hb) ? undefined : hb,
+      })
+    );
+  }, [selectedSymptoms, numericLabs, tbTest, hbString]);
+
   const zeroPointSelectedLabels = useMemo(() => {
     return selectedSymptoms
       .map((id) => effectiveScoring.features.find((f) => f.id === id))
@@ -154,6 +168,8 @@ export default function CheckPatientPage() {
   const handleClearAll = () => {
     setSelectedSymptoms([]);
     setLabStrings({});
+    setTbTest("not_done");
+    setHbString("");
   };
 
   const handleLoadPreset = (vectorIndex: number) => {
@@ -275,6 +291,59 @@ export default function CheckPatientPage() {
             </div>
           </div>
 
+          {/* Extra inputs for the differential (TB vs lymphoma) */}
+          <div className="rounded-xl border border-border bg-card/65 p-5 md:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-border/80">
+              <h2 className="font-serif text-[22px] font-medium text-foreground leading-snug">
+                For the differential (optional)
+              </h2>
+              <span className="text-[13px] text-muted-foreground">
+                Helps tell TB and lymphoma apart
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="rounded-lg border border-border bg-background/80 p-4">
+                <span className="block text-[14px] font-medium text-foreground mb-2">TB test (IGRA / TST)</span>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    ["not_done", "Not done"],
+                    ["positive", "Positive"],
+                    ["negative", "Negative"],
+                  ] as [TbTest, string][]).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setTbTest(value)}
+                      className={cn(
+                        "rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors",
+                        tbTest === value
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-background text-foreground hover:border-primary/40"
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="rounded-lg border border-border bg-background/80 p-4 block">
+                <span className="block text-[14px] font-medium text-foreground mb-2">
+                  Hemoglobin <span className="text-muted-foreground font-normal">(g/dL)</span>
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.1"
+                  value={hbString}
+                  onChange={(ev) => setHbString(ev.target.value)}
+                  placeholder="e.g. 11.5"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-[15px] tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </label>
+            </div>
+          </div>
+
           {/* Clear All Button */}
           <div className="flex items-center justify-between rounded-xl border border-border bg-card/40 px-5 py-4">
             <span className="text-[13px] text-muted-foreground">
@@ -292,7 +361,7 @@ export default function CheckPatientPage() {
         </div>
 
         {/* Right Column: Sticky Result Card on Desktop, below inputs on Mobile */}
-        <div className="lg:col-span-5 lg:sticky lg:top-24">
+        <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
           <ResultCard
             total={evaluation.total}
             probability={evaluation.probability}
@@ -301,6 +370,7 @@ export default function CheckPatientPage() {
             zeroPointSelectedLabels={zeroPointSelectedLabels}
             onClearAll={handleClearAll}
           />
+          <DifferentialCard result={diff} />
         </div>
       </div>
 
@@ -396,6 +466,9 @@ export default function CheckPatientPage() {
                   setMobileSheetOpen(false);
                 }}
               />
+              <div className="mt-4">
+                <DifferentialCard result={diff} />
+              </div>
             </motion.div>
           </div>
         )}
