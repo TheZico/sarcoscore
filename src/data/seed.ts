@@ -1,5 +1,5 @@
 import model from "@/data/model.json";
-import { score } from "@/lib/scoring";
+import { evaluate, MODEL_VERSION } from "@/lib/evaluation";
 import { UserRole } from "@/lib/rls";
 
 export interface DemoUserAccount {
@@ -42,6 +42,9 @@ export interface VisitRecord {
   probability: number;
   level: string;
   modelVersion: string;
+  topDisease?: string;
+  probabilities?: Record<string, number>;
+  tbTest?: "positive" | "negative" | "not_done";
 }
 
 export interface MedicalListItem {
@@ -306,8 +309,9 @@ function createSeedVisit(params: {
   labs: Record<string, number | undefined>;
   investigations: string[];
   clinicalNotes: string;
+  tbTest?: "positive" | "negative" | "not_done";
 }): VisitRecord {
-  const result = score({ symptoms: params.symptoms, labs: params.labs });
+  const result = evaluate(params.symptoms, params.labs, params.tbTest ?? "not_done");
   return {
     id: params.id,
     patientId: params.patientId,
@@ -318,10 +322,13 @@ function createSeedVisit(params: {
     labs: params.labs,
     investigations: params.investigations,
     clinicalNotes: params.clinicalNotes,
-    total: result.total,
+    total: result.findingsUsed,
     probability: result.probability,
     level: result.level,
-    modelVersion: model.version,
+    modelVersion: MODEL_VERSION,
+    topDisease: result.topDisease,
+    probabilities: result.probabilities,
+    tbTest: params.tbTest ?? "not_done",
   };
 }
 

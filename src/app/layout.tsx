@@ -8,7 +8,7 @@ import { SafeAnalytics } from "@/components/SafeAnalytics";
 export const metadata: Metadata = {
   title: "SarcoScore · Sarcoidosis Clinical Decision Support Platform",
   description:
-    "Helping doctors suspect sarcoidosis earlier. Evaluate patient symptoms and laboratory findings with a transparent points-based scoring model.",
+    "Helping doctors suspect sarcoidosis earlier. Compare a patient's findings with sarcoidosis, tuberculosis and lymphoma using a disease model built from published cases.",
 };
 
 export default function RootLayout({

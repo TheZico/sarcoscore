@@ -4,7 +4,11 @@ import React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import model from "@/data/model.json";
-import { score } from "@/lib/scoring";
+import { evaluate, DISEASE_COLORS } from "@/lib/evaluation";
+import multi from "@/data/model_multi.json";
+
+const EXAMPLE_LABEL =
+  "Dry cough, shortness of breath, enlarged chest lymph nodes on imaging, skin lesions, ACE 110 U/L, TB test negative.";
 import { useAuth } from "@/lib/auth";
 import { ROLE_HOME_ROUTE, ROLE_LABELS, canUseQuickCalculator } from "@/lib/rls";
 import {
@@ -32,19 +36,14 @@ const fadeUpSection = {
 export default function HomePage() {
   const { user } = useAuth();
 
-  // Read-only example result card from model.test_vectors[1]
-  const exampleVector = model.test_vectors[1];
-  const exampleResult = score({
-    symptoms: exampleVector.input.symptoms,
-    labs: exampleVector.input.labs as Record<string, number | undefined>,
-  });
+  // Read-only example: a typical sarcoidosis presentation run through the disease model
+  const exampleResult = evaluate(
+    ["dry_cough", "shortness_of_breath", "imaging_enlarged_chest_lymph_nodes", "skin_lesions_itching"],
+    { ace: 110 },
+    "negative"
+  );
   const examplePct = Math.round(exampleResult.probability * 100);
-  const exampleColorHex =
-    exampleResult.level === "High"
-      ? "#C0504D"
-      : exampleResult.level === "Moderate"
-      ? "#E3A21A"
-      : "#2E8B57";
+  const exampleColorHex = (DISEASE_COLORS as Record<string, string>)[exampleResult.topDisease];
 
   const medianMonths = model.stats.diagnostic_time_months.median;
   const maxYears = Number(
@@ -77,9 +76,9 @@ export default function HomePage() {
               Helping doctors suspect sarcoidosis earlier.
             </h1>
             <p className="mt-5 text-[17px] leading-[1.7] text-muted-foreground max-w-xl">
-              Evaluate patient symptoms, imaging findings, and laboratory test
-              results to see a transparent sarcoidosis likelihood percentage
-              with an item-by-item point breakdown.
+              Enter a patient&apos;s symptoms, imaging findings and test
+              results to see how likely sarcoidosis is compared with its main
+              look-alikes, tuberculosis and lymphoma, with the clues behind it.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -127,65 +126,48 @@ export default function HomePage() {
                   <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
                     Example case
                   </span>
-                  <span
-                    className={cn(
-                      "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
-                      exampleResult.level === "High"
-                        ? "bg-[#C0504D]/12 text-[#C0504D] border-[#C0504D]/30"
-                        : exampleResult.level === "Moderate"
-                        ? "bg-[#E3A21A]/15 text-[#9A6B08] border-[#E3A21A]/40"
-                        : "bg-[#2E8B57]/12 text-[#2E8B57] border-[#2E8B57]/30"
-                    )}
-                  >
-                    {exampleResult.level} Likelihood
-                  </span>
+                  <span className="text-[12px] text-muted-foreground">Which disease could it be?</span>
                 </div>
 
+                <span className="block text-[13px] text-muted-foreground">Most likely</span>
                 <div className="flex items-baseline justify-between gap-2">
                   <span
-                    className="font-serif text-5xl font-semibold tracking-tight tabular-nums"
+                    className="font-serif text-4xl font-semibold tracking-tight"
                     style={{ color: exampleColorHex }}
                   >
-                    {examplePct}%
+                    {exampleResult.topDisease}
                   </span>
-                  <span className="text-[13px] font-medium text-muted-foreground">
-                    {exampleResult.level}, total points:{" "}
-                    <strong className="text-foreground tabular-nums">
-                      +{exampleResult.total}
-                    </strong>
+                  <span className="font-serif text-4xl font-semibold tabular-nums text-foreground">
+                    {examplePct}%
                   </span>
                 </div>
 
-                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-background border border-border">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    whileInView={{ width: `${examplePct}%` }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.75, ease: EASE_CALM }}
-                    className="h-full rounded-full"
-                    style={{ backgroundColor: exampleColorHex }}
-                  />
+                <div className="mt-4 space-y-2.5">
+                  {exampleResult.ranked.map(({ disease, probability }) => (
+                    <div key={disease}>
+                      <div className="flex justify-between text-[13px]">
+                        <span className="text-foreground font-medium">{disease}</span>
+                        <span className="tabular-nums font-semibold text-foreground">{Math.round(probability * 100)}%</span>
+                      </div>
+                      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-background border border-border">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          whileInView={{ width: `${Math.round(probability * 100)}%` }}
+                          viewport={{ once: true }}
+                          transition={{ duration: 0.75, ease: EASE_CALM }}
+                          className="h-full rounded-full"
+                          style={{ backgroundColor: (DISEASE_COLORS as Record<string, string>)[disease] }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="mt-4 pt-3.5 border-t border-border">
                   <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground mb-2">
-                    Why
+                    Findings entered
                   </span>
-                  <ul className="space-y-1.5">
-                    {exampleResult.items.map((item) => (
-                      <li
-                        key={item.label}
-                        className="flex items-center justify-between rounded-md bg-background/85 px-3 py-1.5 text-[13px] border border-border/70"
-                      >
-                        <span className="text-foreground font-medium">
-                          {item.label}
-                        </span>
-                        <span className="font-semibold tabular-nums text-[#2E6DA4]">
-                          +{item.points}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="text-[13px] text-foreground">{EXAMPLE_LABEL}</p>
                 </div>
 
                 <p className="mt-3.5 text-[11px] text-muted-foreground">
@@ -281,14 +263,14 @@ export default function HomePage() {
                   The scoring model
                 </h3>
                 <p className="text-[16px] leading-relaxed text-foreground/90">
-                  <strong>The model</strong> is the lens: it processes the
-                  patient&apos;s symptoms, findings, and lab ranges to estimate
-                  sarcoidosis likelihood.
+                  <strong>The model</strong> is the lens: it compares the
+                  patient&apos;s findings with published cases of sarcoidosis,
+                  tuberculosis and lymphoma to rank which disease is most likely.
                 </p>
               </div>
               <div className="mt-5 pt-3.5 border-t border-primary/20 text-[13px] font-medium text-muted-foreground">
-                Points-based scoring ({model.features.length} findings +{" "}
-                {model.labs.length} lab tests)
+                Disease model ({multi.features.length} findings ·{" "}
+                {multi.results.cases} cases · {multi.classes.length} groups)
               </div>
             </div>
 
@@ -332,19 +314,19 @@ export default function HomePage() {
           <div className="lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full bg-primary/12 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary mb-3">
               <BookOpen className="h-3.5 w-3.5" />
-              Published Case Report Dataset ({model.stats.total_cases} Cases)
+              Published Case Report Dataset ({multi.results.cases} Cases)
             </div>
             <h2 className="font-serif text-[28px] md:text-[36px] font-medium text-foreground leading-tight mb-4">
               How the case data was collected from PubMed and Google Scholar
             </h2>
             <p className="text-[17px] leading-relaxed text-foreground/90 mb-4">
               We collected{" "}
-              <strong>{model.stats.total_cases} published clinical case reports</strong>{" "}
+              <strong>{multi.results.cases} published clinical case reports</strong>{" "}
               from public scientific databases (<strong>PubMed</strong> and{" "}
               <strong>Google Scholar</strong>) using search queries including{" "}
               <em>&ldquo;sarcoidosis case report&rdquo;</em>,{" "}
-              <em>&ldquo;sarcoidosis patient history&rdquo;</em>, and{" "}
-              <em>&ldquo;sarcoidosis review&rdquo;</em>.
+              <em>&ldquo;tuberculosis case report&rdquo;</em>, and{" "}
+              <em>&ldquo;lymphoma case report&rdquo;</em>.
             </p>
             <p className="text-[17px] leading-relaxed text-muted-foreground">
               For each case, we recorded patient age, presenting symptoms across
@@ -352,14 +334,15 @@ export default function HomePage() {
               laboratory and imaging test results, time to diagnosis, and the
               final confirmed disease—covering both{" "}
               <strong>
-                {model.stats.sarcoidosis_cases} confirmed sarcoidosis cases
+                {multi.results.per_disease[0].cases} sarcoidosis,{" "}
+                {multi.results.per_disease[1].cases} tuberculosis and{" "}
+                {multi.results.per_disease[2].cases} lymphoma cases
               </strong>{" "}
-              and{" "}
+              plus{" "}
               <strong>
-                {model.stats.other_cases} look-alike presentations
-              </strong>{" "}
-              (such as tuberculosis and lymphoma) so the scoring model could be
-              evaluated against both.
+                {multi.results.per_disease[3].cases} other look-alikes
+              </strong>
+              , so the model learns how each disease presents.
             </p>
           </div>
 

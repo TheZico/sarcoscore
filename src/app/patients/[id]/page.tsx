@@ -13,6 +13,7 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
+  Legend,
 } from "recharts";
 import { RoleGuard } from "@/components/RoleGuard";
 import { useAuth } from "@/lib/auth";
@@ -23,13 +24,22 @@ import {
   updatePatientPersonalAndDiagnosis,
   addClinicalVisit,
   getMedicalLists,
-  getEffectiveScoringConfig,
 } from "@/lib/db";
+import {
+  evaluate,
+  EVAL_FINDINGS,
+  EVAL_LABS,
+  GROUP_ORDER,
+  DISEASE_COLORS,
+  MODEL_VERSION,
+  TbTest,
+} from "@/lib/evaluation";
+import multi from "@/data/model_multi.json";
 import model from "@/data/model.json";
-import { score } from "@/lib/scoring";
 import { SymptomGroup } from "@/components/SymptomGroup";
 import { LabInput } from "@/components/LabInput";
-import { ResultCard } from "@/components/ResultCard";
+import { DifferentialCard } from "@/components/DifferentialCard";
+import { TbTestPicker } from "@/components/TbTestPicker";
 import {
   Edit3,
   Save,
@@ -45,15 +55,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const PREFERRED_GROUP_ORDER = [
-  "General",
-  "Chest",
-  "Skin, nose & mouth",
-  "Skin nose & mouth",
-  "Abdomen",
-  "Other",
-  "Imaging & tests",
-];
+const PREFERRED_GROUP_ORDER = GROUP_ORDER;
 
 function levelColorHex(level: string): string {
   if (level === "High") return "#C0504D";
@@ -119,8 +121,7 @@ function PatientProfileContent() {
   const latestVisit = visits.length > 0 ? visits[visits.length - 1] : undefined;
 
   const medicalLists = getMedicalLists();
-  const effectiveScoring = getEffectiveScoringConfig();
-  const labRanges = effectiveScoring.labs;
+  const labRanges = EVAL_LABS;
 
   // Editable personal info + recorded diagnosis state
   const [editingInfo, setEditingInfo] = useState(false);
@@ -153,9 +154,10 @@ function PatientProfileContent() {
     "ACE",
   ]);
   const [visitNotes, setVisitNotes] = useState("");
+  const [tbTest, setTbTest] = useState<TbTest>("not_done");
 
-  // Merged symptom features (model.json + Admin overrides) — matches Quick Calculator
-  const symptomFeatures = effectiveScoring.features;
+  // Findings used by the disease model — same list as the Check page
+  const symptomFeatures = EVAL_FINDINGS;
 
   const groupedFeatures = useMemo(() => {
     const groupsMap = new Map<string, typeof symptomFeatures>();
@@ -194,19 +196,8 @@ function PatientProfileContent() {
   }, [labStrings]);
 
   const liveEvaluation = useMemo(
-    () =>
-      score(
-        { symptoms: selectedSymptoms, labs: numericLabs },
-        {
-          customFeatures: symptomFeatures.map((f) => ({
-            id: f.id,
-            label: f.label,
-            points: f.points,
-          })),
-          customLabs: labRanges,
-        }
-      ),
-    [selectedSymptoms, numericLabs, symptomFeatures, labRanges]
+    () => evaluate(selectedSymptoms, numericLabs, tbTest),
+    [selectedSymptoms, numericLabs, tbTest]
   );
 
   const handleSavePersonalInfo = (e: React.FormEvent) => {
@@ -260,6 +251,7 @@ function PatientProfileContent() {
         symptoms: selectedSymptoms,
         labs: numericLabs,
         investigations: selectedInvestigations,
+        tbTest,
         clinicalNotes:
           visitNotes.trim() ||
           "Clinical evaluation recorded via SarcoScore checker.",
@@ -267,9 +259,10 @@ function PatientProfileContent() {
       setShowAddVisit(false);
       setSelectedSymptoms([]);
       setLabStrings({});
+      setTbTest("not_done");
       setVisitNotes("");
       setSavedNotice(
-        `New clinical visit saved with scoring version ${savedVisit.modelVersion}.`
+        `New clinical visit saved: most likely ${savedVisit.topDisease} (${Math.round(savedVisit.probability * 100)}%).`
       );
       triggerRefresh();
     } catch (err) {
@@ -283,29 +276,16 @@ function PatientProfileContent() {
 
   const latestEvalBreakdown = useMemo(() => {
     if (!latestVisit) return null;
-    return score(
-      {
-        symptoms: latestVisit.symptoms,
-        labs: latestVisit.labs,
-      },
-      {
-        customFeatures: symptomFeatures.map((f) => ({
-          id: f.id,
-          label: f.label,
-          points: f.points,
-        })),
-        customLabs: labRanges,
-      }
-    );
-  }, [latestVisit, symptomFeatures, labRanges]);
+    return evaluate(latestVisit.symptoms, latestVisit.labs, latestVisit.tbTest ?? "not_done");
+  }, [latestVisit]);
 
   const chartData = useMemo(() => {
-    return visits.map((v, idx) => ({
-      visitLabel: `Visit ${idx + 1} (${v.date.slice(0, 10)})`,
-      pct: Math.round(v.probability * 100),
-      total: v.total,
-      level: v.level,
-    }));
+    return visits.map((v, idx) => {
+      const probs = v.probabilities ?? evaluate(v.symptoms, v.labs, v.tbTest ?? "not_done").probabilities;
+      const row: Record<string, string | number> = { visitLabel: `Visit ${idx + 1} (${v.date.slice(0, 10)})` };
+      for (const c of multi.classes) row[c] = Math.round((probs as Record<string, number>)[c] * 100);
+      return row;
+    });
   }, [visits]);
 
   const investigationOptions = useMemo(
@@ -576,7 +556,7 @@ function PatientProfileContent() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-border">
                   <div>
                     <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                      New Clinical Visit · Model v{model.version}
+                      New Clinical Visit · Model {MODEL_VERSION}
                     </span>
                     <h2 className="font-serif text-2xl md:text-3xl font-medium text-foreground">
                       Enter Symptoms, Investigations &amp; Lab Results
@@ -588,7 +568,7 @@ function PatientProfileContent() {
                     className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-[15px] font-medium text-primary-foreground hover:bg-primary-hover transition-colors"
                   >
                     <Save className="h-4 w-4" />
-                    <span>Save Clinical Visit &amp; Score</span>
+                    <span>Save Clinical Visit &amp; Evaluation</span>
                   </button>
                 </div>
 
@@ -616,9 +596,12 @@ function PatientProfileContent() {
                         Laboratory Tests (Quantitative)
                       </h3>
                       <p className="text-[13px] text-muted-foreground mb-4">
-                        Scored against normal ranges configured in System
-                        Management.
+                        Compared with normal ranges; abnormal values feed the
+                        disease model. Leave empty if not done.
                       </p>
+                      <div className="mb-3.5">
+                        <TbTestPicker value={tbTest} onChange={setTbTest} />
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         {labRanges.map((lab) => (
                           <LabInput
@@ -693,14 +676,12 @@ function PatientProfileContent() {
 
                   {/* Sticky Live Result Card */}
                   <div className="lg:col-span-5 lg:sticky lg:top-24">
-                    <ResultCard
-                      total={liveEvaluation.total}
-                      probability={liveEvaluation.probability}
-                      level={liveEvaluation.level}
-                      items={liveEvaluation.items}
+                    <DifferentialCard
+                      result={liveEvaluation}
                       onClearAll={() => {
                         setSelectedSymptoms([]);
                         setLabStrings({});
+                        setTbTest("not_done");
                       }}
                     />
                   </div>
@@ -745,26 +726,13 @@ function PatientProfileContent() {
                       {latestVisit.symptoms.map((symId) => {
                         const feat = symptomFeatures.find((f) => f.id === symId);
                         const label = feat?.label ?? symId;
-                        const pts = feat?.points ?? 0;
                         return (
                           <div
                             key={symId}
-                            className="flex items-center justify-between rounded-lg border border-border bg-background px-3.5 py-2.5 text-[14px]"
+                            className="flex items-center rounded-lg border border-border bg-background px-3.5 py-2.5 text-[14px]"
                           >
                             <span className="font-medium text-foreground">
                               {label}
-                            </span>
-                            <span
-                              className={cn(
-                                "rounded px-2 py-0.5 text-[12px] font-semibold tabular-nums",
-                                pts > 0
-                                  ? "bg-[#2E6DA4]/12 text-[#2E6DA4]"
-                                  : pts < 0
-                                  ? "bg-[#C0504D]/12 text-[#C0504D]"
-                                  : "bg-border/60 text-muted-foreground"
-                              )}
-                            >
-                              {pts > 0 ? `+${pts}` : pts}
                             </span>
                           </div>
                         );
@@ -825,9 +793,11 @@ function PatientProfileContent() {
                               ([labId, val]) => {
                                 if (val === undefined || val === null)
                                   return null;
-                                const labDef = labRanges.find(
-                                  (l) => l.id === labId
-                                );
+                                const labDef =
+                                  labRanges.find((l) => l.id === labId) ??
+                                  (model.labs as { id: string; label: string; unit: string; low: number; high: number }[]).find(
+                                    (l) => l.id === labId
+                                  );
                                 return (
                                   <div
                                     key={labId}
@@ -871,22 +841,22 @@ function PatientProfileContent() {
               {/* Right 5 Cols: Latest Score Result Card */}
               <div className="lg:col-span-5">
                 {latestVisit && latestEvalBreakdown ? (
-                  <ResultCard
-                    total={latestVisit.total}
-                    probability={latestVisit.probability}
-                    level={latestVisit.level}
-                    items={latestEvalBreakdown.items}
+                  <DifferentialCard
+                    result={latestEvalBreakdown}
+                    eyebrow={`Latest Visit · ${latestVisit.date.slice(0, 10)}`}
+                    title="Latest evaluation"
                     onClearAll={() => setShowAddVisit(true)}
+                    clearLabel="Add clinical visit"
                   />
                 ) : (
                   <div className="rounded-2xl border border-border bg-card p-6 text-center">
                     <Activity className="mx-auto h-8 w-8 text-primary mb-2" />
                     <h3 className="font-serif text-xl font-medium text-foreground mb-1">
-                      No Visit Score Recorded Yet
+                      No Evaluation Recorded Yet
                     </h3>
                     <p className="text-[14px] text-muted-foreground mb-4">
-                      Add a clinical visit to calculate and store this
-                      patient&apos;s sarcoidosis likelihood score.
+                      Add a clinical visit to evaluate and store which disease
+                      is most likely for this patient.
                     </p>
                     <button
                       type="button"
@@ -911,7 +881,7 @@ function PatientProfileContent() {
                       Longitudinal Tracking
                     </span>
                     <h2 className="font-serif text-2xl font-medium text-foreground">
-                      Score History &amp; Visit-to-Visit Comparison (
+                      Evaluation History &amp; Visit-to-Visit Comparison (
                       {visits.length} {visits.length === 1 ? "Visit" : "Visits"}
                       )
                     </h2>
@@ -948,38 +918,25 @@ function PatientProfileContent() {
                           borderRadius: "8px",
                           fontSize: "13px",
                         }}
-                        formatter={(value: number) => [
-                          `${value}% likelihood`,
-                          "Sarcoidosis Score",
-                        ]}
+                        formatter={(value: number, name: string) => [`${value}%`, name]}
                       />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
                       <ReferenceLine
                         y={60}
                         stroke="#C0504D"
                         strokeDasharray="4 4"
-                        label={{
-                          value: "High (60%)",
-                          fill: "#C0504D",
-                          fontSize: 11,
-                        }}
+                        label={{ value: "High (60%)", fill: "#C0504D", fontSize: 11 }}
                       />
-                      <ReferenceLine
-                        y={30}
-                        stroke="#E3A21A"
-                        strokeDasharray="4 4"
-                        label={{
-                          value: "Moderate (30%)",
-                          fill: "#9A6B08",
-                          fontSize: 11,
-                        }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="pct"
-                        stroke="hsl(158, 30%, 27%)"
-                        strokeWidth={3}
-                        dot={{ r: 5, fill: "hsl(158, 30%, 27%)" }}
-                      />
+                      {multi.classes.map((c) => (
+                        <Line
+                          key={c}
+                          type="monotone"
+                          dataKey={c}
+                          stroke={(DISEASE_COLORS as Record<string, string>)[c]}
+                          strokeWidth={c === "Other" ? 2 : 3}
+                          dot={{ r: 4, fill: (DISEASE_COLORS as Record<string, string>)[c] }}
+                        />
+                      ))}
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -993,8 +950,8 @@ function PatientProfileContent() {
                       <th className="py-3 px-4">Visit / Date</th>
                       <th className="py-3 px-4">Doctor</th>
                       <th className="py-3 px-4">Findings &amp; Labs</th>
-                      <th className="py-3 px-4 text-right">Total Points</th>
-                      <th className="py-3 px-4 text-right">Likelihood %</th>
+                      <th className="py-3 px-4 text-right">Findings Used</th>
+                      <th className="py-3 px-4 text-right">Most Likely</th>
                       <th className="py-3 px-4 text-center">Level</th>
                       <th className="py-3 px-4 text-right">Comparison (Δ)</th>
                       <th className="py-3 px-4 text-right">Model Version</th>
@@ -1003,9 +960,11 @@ function PatientProfileContent() {
                   <tbody className="divide-y divide-border">
                     {visits.map((v, idx) => {
                       const pct = Math.round(v.probability * 100);
+                      const top = v.topDisease ?? "Sarcoidosis";
+                      const prevProbs = idx > 0 ? visits[idx - 1].probabilities : undefined;
                       const prevPct =
-                        idx > 0
-                          ? Math.round(visits[idx - 1].probability * 100)
+                        prevProbs && top in prevProbs
+                          ? Math.round(prevProbs[top] * 100)
                           : null;
                       const delta = prevPct !== null ? pct - prevPct : null;
                       return (
@@ -1023,13 +982,13 @@ function PatientProfileContent() {
                             {Object.keys(v.labs).length === 1 ? "" : "s"}
                           </td>
                           <td className="py-3 px-4 text-right font-mono font-semibold text-foreground">
-                            {v.total > 0 ? `+${v.total}` : v.total}
+                            {v.total}
                           </td>
                           <td
-                            className="py-3 px-4 text-right font-serif text-lg font-semibold tabular-nums"
-                            style={{ color: levelColorHex(v.level) }}
+                            className="py-3 px-4 text-right font-semibold whitespace-nowrap"
+                            style={{ color: (DISEASE_COLORS as Record<string, string>)[top] ?? levelColorHex(v.level) }}
                           >
-                            {pct}%
+                            {top} <span className="font-serif text-lg tabular-nums">{pct}%</span>
                           </td>
                           <td className="py-3 px-4 text-center">
                             <span

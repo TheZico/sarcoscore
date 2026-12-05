@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import model from "@/data/model.json";
+import multi from "@/data/model_multi.json";
 import { useAuth } from "@/lib/auth";
 import { canUseQuickCalculator } from "@/lib/rls";
 import { Stethoscope, ShieldAlert } from "lucide-react";
@@ -65,12 +66,12 @@ export function Footer() {
               ) : null}
               <li>
                 <Link href="/insights" className="hover:text-white transition-colors">
-                  Dataset Insights ({model.stats.total_cases} Cases)
+                  Dataset Insights ({multi.results.cases} Cases)
                 </Link>
               </li>
               <li>
                 <Link href="/method" className="hover:text-white transition-colors">
-                  How the Score Works
+                  How the Model Works
                 </Link>
               </li>
             </ul>
@@ -89,7 +90,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/method" className="hover:text-white transition-colors">
-                  Points-Based Scoring Model
+                  Disease Model (Sarcoidosis · TB · Lymphoma)
                 </Link>
               </li>
               <li>

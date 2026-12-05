@@ -23,6 +23,7 @@ import {
   Activity,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DISEASE_COLORS, isAlert } from "@/lib/evaluation";
 
 const fadeUp = {
   initial: { opacity: 0, y: 24 },
@@ -90,8 +91,9 @@ export default function DashboardPage() {
         createdAt: p.createdAt,
         visitCount: visits.length,
         latestVisit,
-        latestPct: latestVisit ? Math.round(latestVisit.probability * 100) : 10,
+        latestPct: latestVisit ? Math.round(latestVisit.probability * 100) : 0,
         latestLevel: latestVisit?.level ?? "Low",
+        latestDisease: latestVisit?.topDisease ?? "—",
         latestTotal: latestVisit?.total ?? 0,
       };
     });
@@ -100,7 +102,7 @@ export default function DashboardPage() {
   // 1. High-risk alerts: patients whose latest score level is High
   const highRiskCases = useMemo(() => {
     return combinedFiles
-      .filter((item) => item.latestLevel === "High")
+      .filter((item) => isAlert({ topDisease: item.latestDisease, level: item.latestLevel }))
       .sort((a, b) => b.latestPct - a.latestPct);
   }, [combinedFiles]);
 
@@ -192,7 +194,7 @@ export default function DashboardPage() {
               {highRiskCases.length} cases
             </p>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Latest likelihood level is High (&ge;60%)
+              Latest evaluation points to one disease at &ge;60%
             </p>
           </div>
 
@@ -207,7 +209,7 @@ export default function DashboardPage() {
               {allVisits.length}
             </p>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Scored with points-based model
+              Evaluated with the disease model
             </p>
           </div>
 
@@ -247,9 +249,8 @@ export default function DashboardPage() {
               </div>
             </div>
             <span className="text-[13px] text-muted-foreground">
-              Patients whose latest clinical visit returned a{" "}
-              <strong className="text-[#C0504D]">High</strong> likelihood score
-              (&ge;60%)
+              Patients whose latest visit points to sarcoidosis, TB or lymphoma
+              at <strong className="text-[#C0504D]">&ge;60%</strong>
             </span>
           </div>
 
@@ -266,7 +267,7 @@ export default function DashboardPage() {
                       {c.patientCode}
                     </span>
                     <span className="inline-flex items-center rounded-full border border-[#C0504D]/35 bg-[#C0504D]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#C0504D]">
-                      {c.latestPct}% · {c.latestLevel}
+                      {c.latestDisease} {c.latestPct}%
                     </span>
                   </div>
                   <h3 className="text-[16px] font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -279,8 +280,8 @@ export default function DashboardPage() {
 
                 <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-[12px]">
                   <span className="text-muted-foreground">
-                    Points:{" "}
-                    <strong className="text-foreground">+{c.latestTotal}</strong>
+                    Findings used:{" "}
+                    <strong className="text-foreground">{c.latestTotal}</strong>
                   </span>
                   <span className="inline-flex items-center gap-1 font-semibold text-primary">
                     <span>Review file</span>
@@ -332,7 +333,7 @@ export default function DashboardPage() {
                         levelBadgeClasses(item.latestLevel)
                       )}
                     >
-                      {item.latestPct}% {item.latestLevel}
+                      {item.latestDisease === "—" ? "No visit" : `${item.latestDisease} ${item.latestPct}%`}
                     </span>
                   </div>
                   <p className="text-[15px] font-semibold text-foreground truncate">
@@ -442,7 +443,7 @@ export default function DashboardPage() {
                   <th className="py-3.5 px-4">National ID (Fake)</th>
                   <th className="py-3.5 px-4">Demographics</th>
                   <th className="py-3.5 px-4">Recorded Diagnosis</th>
-                  <th className="py-3.5 px-4 text-right">Likelihood</th>
+                  <th className="py-3.5 px-4 text-right">Most Likely</th>
                   <th className="py-3.5 px-4 text-center">Level</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
@@ -486,9 +487,16 @@ export default function DashboardPage() {
                       </td>
                       <td
                         className="py-3.5 px-4 text-right font-serif text-lg font-semibold tabular-nums whitespace-nowrap"
-                        style={{ color: levelColorHex(file.latestLevel) }}
+                        style={{ color: (DISEASE_COLORS as Record<string, string>)[file.latestDisease] ?? levelColorHex(file.latestLevel) }}
                       >
-                        {file.latestPct}%
+                        {file.latestDisease === "—" ? (
+                          <span className="text-[13px] font-sans text-muted-foreground">No visit</span>
+                        ) : (
+                          <>
+                            <span className="font-sans text-[14px] font-semibold">{file.latestDisease}</span>{" "}
+                            {file.latestPct}%
+                          </>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <span

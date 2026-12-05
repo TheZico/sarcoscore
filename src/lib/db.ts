@@ -36,11 +36,11 @@ import {
 } from "@/lib/validation";
 import { checkRateLimit, resetRateLimiter } from "@/lib/security";
 import {
-  score,
   mergeModelWithOverrides,
   type ScoringOverrideRecord,
 } from "@/lib/scoring";
 import model from "@/data/model.json";
+import { evaluate, MODEL_VERSION, TbTest } from "@/lib/evaluation";
 import publishedCasesData from "@/data/publishedCases.json";
 
 export interface DatabaseState {
@@ -93,6 +93,21 @@ function purgeLegacyBrowserStorage(): void {
   }
 }
 
+// Visits saved before the disease model was introduced get re-evaluated on load.
+function withEvaluation(v: VisitRecord): VisitRecord {
+  if (v.topDisease && v.probabilities) return v;
+  const e = evaluate(v.symptoms ?? [], v.labs ?? {}, v.tbTest ?? "not_done");
+  return {
+    ...v,
+    total: e.findingsUsed,
+    probability: e.probability,
+    level: e.level,
+    topDisease: e.topDisease,
+    probabilities: e.probabilities,
+    modelVersion: MODEL_VERSION,
+  };
+}
+
 export function loadDb(): DatabaseState {
   purgeLegacyBrowserStorage();
   if (!memoryState) {
@@ -123,7 +138,7 @@ export function loadDb(): DatabaseState {
             memoryState.overrideVersion = parsed.overrideVersion;
           }
           if (Array.isArray(parsed.visits)) {
-            memoryState.visits = parsed.visits;
+            memoryState.visits = (parsed.visits as VisitRecord[]).map(withEvaluation);
           }
           if (Array.isArray(parsed.auditLog)) {
             memoryState.auditLog = parsed.auditLog;
@@ -424,6 +439,7 @@ export function addClinicalVisit(
     labs: Record<string, number | undefined>;
     investigations: string[];
     clinicalNotes: string;
+    tbTest?: TbTest;
   }
 ): VisitRecord {
   const verified = verifyServerAccess(user, "patient_profile");
@@ -431,17 +447,8 @@ export function addClinicalVisit(
     throw new ValidationError("Patient ID is required to save a clinical visit.");
   }
   const db = loadDb();
-  const effective = mergeModelWithOverrides(
-    db.scoringOverrides,
-    db.overrideVersion
-  );
-  const evalResult = score(
-    { symptoms: input.symptoms, labs: input.labs },
-    {
-      customFeatures: effective.features,
-      customLabs: effective.labs,
-    }
-  );
+  const tbTest: TbTest = input.tbTest ?? "not_done";
+  const evalResult = evaluate(input.symptoms, input.labs, tbTest);
   const visit: VisitRecord = {
     id: `vis-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     patientId: input.patientId,
@@ -452,17 +459,20 @@ export function addClinicalVisit(
     labs: input.labs,
     investigations: input.investigations.map((x) => sanitizeText(x, 120)),
     clinicalNotes: sanitizeText(input.clinicalNotes || "", 2000),
-    total: evalResult.total,
+    total: evalResult.findingsUsed,
     probability: evalResult.probability,
     level: evalResult.level,
-    modelVersion: effective.scoringSettingsVersion,
+    modelVersion: MODEL_VERSION,
+    topDisease: evalResult.topDisease,
+    probabilities: evalResult.probabilities,
+    tbTest,
   };
   db.visits = [...db.visits, visit];
   appendAudit(
     db,
     verified,
     "ADD_CLINICAL_VISIT",
-    `Saved visit on ${input.patientId}: ${Math.round(visit.probability * 100)}% (${visit.level}, ${visit.total} pts, v${visit.modelVersion})`
+    `Saved visit on ${input.patientId}: most likely ${visit.topDisease} ${Math.round(visit.probability * 100)}% (${visit.level}, ${visit.total} findings, ${visit.modelVersion})`
   );
   saveDb(db);
   return visit;
@@ -663,6 +673,7 @@ export interface DeidentifiedResearchCase {
   diagnosis: string;
   scorePct: number;
   level: string;
+  topDisease: string;
 }
 
 export function listResearchPatientCases(
@@ -674,10 +685,7 @@ export function listResearchPatientCases(
 
   // 1. All 46 de-identified published cases from SarcoScore_Model_v2 (data/cases.xlsx)
   for (const pub of publishedCasesData.cases) {
-    const s = score({
-      symptoms: pub.symptoms,
-      labs: pub.labs as Record<string, number | undefined>,
-    });
+    const s = evaluate(pub.symptoms, pub.labs as Record<string, number | undefined>);
     results.push({
       id: pub.id,
       caseCode: pub.caseCode,
@@ -689,6 +697,7 @@ export function listResearchPatientCases(
       diagnosis: pub.confirmedDisease,
       scorePct: Math.round(s.probability * 100),
       level: s.level,
+      topDisease: s.topDisease,
     });
   }
 
@@ -708,13 +717,14 @@ export function listResearchPatientCases(
       symptoms: latest?.symptoms ?? [],
       investigations: latest?.investigations ?? [],
       diagnosis: pat.recordedDiagnosis,
-      scorePct: latest ? Math.round(latest.probability * 100) : 10,
+      scorePct: latest ? Math.round(latest.probability * 100) : 25,
       level: latest?.level ?? "Low",
+      topDisease: latest?.topDisease ?? "—",
     });
   }
 
   for (const imp of db.importedCases) {
-    const s = score({ symptoms: imp.caseSummary.symptoms, labs: {} });
+    const s = evaluate(imp.caseSummary.symptoms, {});
     results.push({
       id: imp.id,
       caseCode: imp.caseSummary.caseCode,
@@ -728,6 +738,7 @@ export function listResearchPatientCases(
       diagnosis: `${imp.caseSummary.confirmedDisease} (${imp.status})`,
       scorePct: Math.round(s.probability * 100),
       level: s.level,
+      topDisease: s.topDisease,
     });
   }
 
@@ -1194,6 +1205,7 @@ export function restoreDatabaseFromBackup(
     "RESTORE_SYSTEM_BACKUP",
     "Restored system state from backup file"
   );
+  parsed.visits = parsed.visits.map(withEvaluation);
   saveDb(parsed);
   return { restoredPatients: parsed.patients.length };
 }

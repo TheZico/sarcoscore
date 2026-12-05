@@ -44,6 +44,9 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import multi from "@/data/model_multi.json";
+import { EVAL_LABS, MODEL_VERSION } from "@/lib/evaluation";
+import { DiseaseProfileTable } from "@/components/charts/DifferentialCharts";
 
 const fadeUp = {
   initial: { opacity: 0, y: 24 },
@@ -497,7 +500,7 @@ export default function SystemManagementPage() {
   }[] = [
     { id: "users", label: "1. User Accounts & Roles", icon: Users },
     { id: "medical_lists", label: "2. Medical Lists", icon: ClipboardList },
-    { id: "scoring_labs", label: "3. Scoring & Lab Ranges", icon: Sliders },
+    { id: "scoring_labs", label: "3. Disease Model", icon: Sliders },
     {
       id: "audit_log",
       label: `4. Review Changes (${auditLogs.length})`,
@@ -518,9 +521,9 @@ export default function SystemManagementPage() {
             System Management
           </h1>
           <p className="mt-2 text-[17px] text-muted-foreground max-w-2xl leading-relaxed">
-            Manage user accounts and role assignments, clinical lists, scoring
-            weights and laboratory reference ranges, the 200-entry audit trail,
-            and system backups.
+            Manage user accounts and role assignments, clinical lists, the
+            disease model overview, the 200-entry audit trail, and system
+            backups.
           </p>
         </motion.div>
 
@@ -926,307 +929,63 @@ export default function SystemManagementPage() {
         {/* ===================================================================
             SECTION 3: SCORING & LAB RANGES
            =================================================================== */}
-        {activeSection === "scoring_labs" && effectiveScoring && (
+        {activeSection === "scoring_labs" && (
           <motion.section {...fadeUp} className="space-y-6">
-            {/* Safety Banners & Reset to Model Defaults */}
-            {effectiveScoring.hasStaleModelOverrides && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C0504D]/45 bg-[#C0504D]/10 px-4 py-3.5 text-[14px] text-[#C0504D]">
-                <div className="flex items-center gap-2.5">
-                  <AlertTriangle className="h-4.5 w-4.5 shrink-0" />
-                  <span className="font-medium">
-                    A new model version was loaded. Review or reset your
-                    customized values.
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {effectiveScoring.hasOverrides && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E3A21A]/50 bg-[#E3A21A]/12 px-4 py-3.5 text-[14px] text-[#9A6B08]">
-                <div className="flex items-center gap-2.5">
-                  <AlertCircle className="h-4.5 w-4.5 shrink-0" />
-                  <span className="font-medium">
-                    Some values differ from the model team&apos;s version.
-                  </span>
-                </div>
-                <span className="font-mono text-[12px]">
-                  Active settings: {effectiveScoring.scoringSettingsVersion}
-                </span>
-              </div>
-            )}
-
-            {/* Confirmation Card before saving any override: "Change [item] from [old] to [new]?" */}
-            {pendingOverrideConfirm && (
-              <div className="rounded-xl border border-primary/40 bg-primary/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-[14px] text-foreground">
-                  <strong className="font-semibold">Confirm change:</strong>{" "}
-                  Change <strong>{pendingOverrideConfirm.itemLabel}</strong>{" "}
-                  from{" "}
-                  <span className="font-mono">
-                    {pendingOverrideConfirm.oldText}
-                  </span>{" "}
-                  to{" "}
-                  <span className="font-mono">
-                    {pendingOverrideConfirm.newText}
-                  </span>
-                  ?
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleConfirmPendingOverride}
-                    className="rounded-lg bg-primary px-3.5 py-1.5 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover"
-                  >
-                    Confirm Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingOverrideConfirm(null)}
-                    className="rounded-lg border border-border bg-background px-3 py-1.5 text-[13px] font-medium text-foreground"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Top Action Bar: Active Settings Version + Reset to Model Defaults */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3.5">
-              <div className="text-[13px] text-muted-foreground">
-                Active scoring version:{" "}
-                <strong className="font-mono text-foreground">
-                  {effectiveScoring.scoringSettingsVersion}
-                </strong>
-              </div>
-              {!confirmResetOverridesOpen ? (
-                <button
-                  type="button"
-                  disabled={!effectiveScoring.hasOverrides}
-                  onClick={() => setConfirmResetOverridesOpen(true)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
-                    effectiveScoring.hasOverrides
-                      ? "border-[#C0504D]/40 bg-[#C0504D]/10 text-[#C0504D] hover:bg-[#C0504D]/20"
-                      : "border-border bg-background text-muted-foreground opacity-60 cursor-not-allowed"
-                  )}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Reset to model defaults</span>
-                </button>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-medium text-[#C0504D]">
-                    Delete all overrides and restore model.json defaults?
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleConfirmResetOverrides}
-                    className="rounded-lg bg-[#C0504D] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#a6423f]"
-                  >
-                    Confirm Reset
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetOverridesOpen(false)}
-                    className="rounded-lg border border-border bg-background px-3 py-1.5 text-[12px] font-medium text-foreground"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Normal Ranges & Max Points for Laboratory Tests */}
             <div className="rounded-2xl border border-border bg-card p-6 md:p-8">
               <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary mb-1">
-                Laboratory Reference Thresholds
+                Active model · {MODEL_VERSION}
               </span>
-              <h2 className="font-serif text-2xl font-medium text-foreground mb-1">
-                Normal Ranges &amp; Maximum Points for Laboratory Tests
+              <h2 className="font-serif text-2xl font-medium text-foreground mb-2">
+                Disease model (Sarcoidosis vs TB vs Lymphoma vs Other)
               </h2>
-              <p className="text-[14px] text-muted-foreground mb-5">
-                Adjusting a normal range or max points saves an override on top
-                of model.json and logs the change to the audit trail.
+              <p className="text-[15px] text-muted-foreground mb-5 max-w-3xl">
+                Evaluations now come from the disease model trained on {multi.results.cases} published
+                cases. Its values are learned from data, so they are not edited here: to change them, add
+                cases to the model repository and regenerate <code>model_multi.json</code>. The old
+                sarcoidosis points and lab-range overrides no longer affect evaluations.
               </p>
-
-              <div className="overflow-x-auto rounded-xl border border-border bg-background">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                {multi.results.per_disease.map((d) => (
+                  <div key={d.disease} className="rounded-lg border border-border bg-background p-3">
+                    <span className="block text-[12px] text-muted-foreground">{d.disease}</span>
+                    <span className="block font-serif text-xl font-semibold text-foreground">{d.cases} cases</span>
+                    <span className="block text-[12px] text-muted-foreground">
+                      found {Math.round(d.sensitivity * 100)}% · AUC {d.auc.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <h3 className="font-serif text-xl font-medium text-foreground mb-3">Lab thresholds used</h3>
+              <div className="overflow-x-auto rounded-xl border border-border bg-background mb-6">
                 <table className="w-full text-left border-collapse text-[14px]">
                   <thead>
-                    <tr className="border-b border-border bg-card/70 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <th className="py-3 px-4">Lab Test</th>
-                      <th className="py-3 px-4">Unit</th>
-                      <th className="py-3 px-4">Direction</th>
-                      <th className="py-3 px-4">Normal Low</th>
-                      <th className="py-3 px-4">Normal High</th>
-                      <th className="py-3 px-4">Max Points</th>
-                      <th className="py-3 px-4 text-right">Save</th>
+                    <tr className="border-b border-border bg-card/70 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="py-3 px-4">Test</th>
+                      <th className="py-3 px-4">Normal range</th>
+                      <th className="py-3 px-4">Counts as abnormal when</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {effectiveScoring.labs.map((lab) => {
-                      const edit = labEdits[lab.id] ?? {
-                        low: String(lab.low),
-                        high: String(lab.high),
-                        max_points: String(lab.max_points),
-                      };
-                      return (
-                        <tr key={lab.id}>
-                          <td className="py-3 px-4 font-semibold text-foreground">
-                            <div>{lab.label}</div>
-                            {lab.isOverridden && (
-                              <span className="block text-[11px] font-normal text-[#9A6B08]">
-                                Model default: {lab.defaultLow}–
-                                {lab.defaultHigh}, max +{lab.defaultMaxPoints}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-muted-foreground">
-                            {lab.unit}
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="rounded bg-card px-2 py-0.5 text-[12px] font-medium border border-border">
-                              {lab.direction === "high"
-                                ? "Elevated (> High)"
-                                : "Reduced (< Low)"}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <input
-                              type="number"
-                              step="any"
-                              value={edit.low}
-                              onChange={(e) =>
-                                setLabEdits((prev) => ({
-                                  ...prev,
-                                  [lab.id]: { ...edit, low: e.target.value },
-                                }))
-                              }
-                              className="w-24 rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[13px] text-foreground"
-                            />
-                          </td>
-                          <td className="py-3 px-4">
-                            <input
-                              type="number"
-                              step="any"
-                              value={edit.high}
-                              onChange={(e) =>
-                                setLabEdits((prev) => ({
-                                  ...prev,
-                                  [lab.id]: { ...edit, high: e.target.value },
-                                }))
-                              }
-                              className="w-24 rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[13px] text-foreground"
-                            />
-                          </td>
-                          <td className="py-3 px-4">
-                            <input
-                              type="number"
-                              min={0}
-                              step={1}
-                              value={edit.max_points}
-                              onChange={(e) =>
-                                setLabEdits((prev) => ({
-                                  ...prev,
-                                  [lab.id]: {
-                                    ...edit,
-                                    max_points: e.target.value,
-                                  },
-                                }))
-                              }
-                              className="w-20 rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[13px] text-foreground"
-                            />
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleRequestSaveLabRange(lab.id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground hover:bg-primary-hover"
-                            >
-                              <Save className="h-3.5 w-3.5" />
-                              <span>Save</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {EVAL_LABS.map((lab) => (
+                      <tr key={lab.id}>
+                        <td className="py-2.5 px-4 font-medium text-foreground">{lab.label}</td>
+                        <td className="py-2.5 px-4 text-muted-foreground">
+                          {lab.low}–{lab.high} {lab.unit}
+                        </td>
+                        <td className="py-2.5 px-4 text-muted-foreground">
+                          {lab.id === "hemoglobin" ? `below ${lab.low} ${lab.unit}` : `above ${lab.high} ${lab.unit}`}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-            </div>
-
-            {/* Points per Symptom / Finding */}
-            <div className="rounded-2xl border border-border bg-card p-6 md:p-8">
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary mb-1">
-                Symptom &amp; Finding Weights
-              </span>
-              <h2 className="font-serif text-2xl font-medium text-foreground mb-1">
-                Points Assigned to Each Clinical Finding
-              </h2>
-              <p className="text-[14px] text-muted-foreground mb-5">
-                Whole numbers from −2 to +5. Default values come from
-                model.json.
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {effectiveScoring.features.map((sym) => {
-                  const val =
-                    symptomPointEdits[sym.id] ?? String(sym.points);
-                  const defaultLabel =
-                    sym.defaultPoints > 0
-                      ? `+${sym.defaultPoints}`
-                      : String(sym.defaultPoints);
-                  return (
-                    <div
-                      key={sym.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3.5"
-                    >
-                      <div>
-                        <p className="text-[14px] font-semibold text-foreground">
-                          {sym.label}
-                        </p>
-                        <span className="text-[12px] text-muted-foreground">
-                          Group: {sym.group}
-                        </span>
-                        {sym.isOverridden && (
-                          <span className="block text-[11px] font-medium text-[#9A6B08]">
-                            Model default: {defaultLabel} pts
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <input
-                          type="number"
-                          min={-2}
-                          max={5}
-                          step={1}
-                          value={val}
-                          onChange={(e) =>
-                            setSymptomPointEdits((prev) => ({
-                              ...prev,
-                              [sym.id]: e.target.value,
-                            }))
-                          }
-                          className="w-16 rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[13px] text-foreground text-center"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleRequestSaveSymptomPoints(sym.id)}
-                          className="rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground hover:bg-primary-hover"
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <h3 className="font-serif text-xl font-medium text-foreground mb-3">What the model learned</h3>
+              <DiseaseProfileTable />
             </div>
           </motion.section>
         )}
 
-        {/* ===================================================================
-            SECTION 4: REVIEW CHANGES (LATEST 200 CHANGES: WHO, WHAT, WHEN)
-           =================================================================== */}
         {activeSection === "audit_log" && (
           <motion.section
             {...fadeUp}

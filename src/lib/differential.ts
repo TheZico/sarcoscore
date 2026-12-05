@@ -93,7 +93,10 @@ export function fromChecker(
     crp_high: above(labs.crp, T.crp_high),
     ldh_high: above(labs.ldh, T.ldh_high),
     wbc_high: above(labs.wbc, T.wbc_high),
-    anemia: extra.hemoglobin === undefined ? undefined : extra.hemoglobin < T.anemia ? 1 : 0,
+    anemia: (() => {
+      const hb = extra.hemoglobin ?? labs.hemoglobin;
+      return hb === undefined ? undefined : hb < T.anemia ? 1 : 0;
+    })(),
     tb_test_pos: extra.tbTest === "positive" ? 1 : extra.tbTest === "negative" ? 0 : undefined,
   };
   return out;

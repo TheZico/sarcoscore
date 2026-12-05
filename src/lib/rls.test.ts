@@ -7,6 +7,7 @@ import {
   DELETE as deleteOverridesApi,
 } from "@/app/api/scoring-overrides/route";
 import { mergeModelWithOverrides, score } from "./scoring";
+import { MODEL_VERSION } from "./evaluation";
 import {
   canAccessFeature,
   canUseQuickCalculator,
@@ -538,7 +539,8 @@ describe("SarcoScore Auth, Roles, Row Level Security (RLS) & Security Hardening"
       clinicalNotes: "Follow-up visit <script>evil()</script>",
     });
     expect(visit.clinicalNotes).not.toContain("<script>");
-    expect(visit.modelVersion).toBe("2026-11-20");
+    expect(visit.modelVersion).toBe(MODEL_VERSION);
+    expect(visit.topDisease).toBeDefined();
 
     const visitsAfter = listVisitsForPatient(doctor, "pat-1001");
     for (const prev of existingVisitsBefore) {
@@ -669,7 +671,7 @@ describe("SarcoScore Auth, Roles, Row Level Security (RLS) & Security Hardening"
     expect(auditAfterEdit[0].target).toContain("+2");
     expect(auditAfterEdit[0].target).toContain("+5");
 
-    // 4. New visit saves model.version + override version; old visits are NOT recalculated
+    // 4. Visits use the disease model (not the old points overrides); old visits are NOT recalculated
     const oldVisitsSnapshot = listVisitsForPatient(doctor, "pat-1001").map((v) => ({
       id: v.id,
       total: v.total,
@@ -682,8 +684,9 @@ describe("SarcoScore Auth, Roles, Row Level Security (RLS) & Security Hardening"
       investigations: [],
       clinicalNotes: "Visit under override settings",
     });
-    expect(newVisit.total).toBe(5);
-    expect(newVisit.modelVersion).toBe(effective.scoringSettingsVersion);
+    expect(newVisit.total).toBe(1);
+    expect(newVisit.modelVersion).toBe(MODEL_VERSION);
+    expect(Object.values(newVisit.probabilities ?? {}).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
     const visitsNow = listVisitsForPatient(doctor, "pat-1001");
     for (const old of oldVisitsSnapshot) {
       const same = visitsNow.find((v) => v.id === old.id);

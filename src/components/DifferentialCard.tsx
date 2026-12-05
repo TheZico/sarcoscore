@@ -1,41 +1,73 @@
 "use client";
 
 import React from "react";
-import { Info } from "lucide-react";
+import { Info, Printer, RotateCcw } from "lucide-react";
 import multi from "@/data/model_multi.json";
-import { DifferentialResult, DIFFERENTIAL_COLORS } from "@/lib/differential";
+import { DifferentialResult } from "@/lib/differential";
+import { DISEASE_COLORS, levelFor, LEVEL_COLORS } from "@/lib/evaluation";
+import { cn } from "@/lib/utils";
+
+const NEXT_STEP: Record<string, string> = {
+  Sarcoidosis: "rule out TB and lymphoma, then chest CT and biopsy (looking for non-caseating granulomas) with specialist review.",
+  Tuberculosis: "sputum smear, culture or GeneXpert and chest imaging; refer to a chest / TB specialist.",
+  Lymphoma: "lymph-node or tissue biopsy and CT/PET staging; refer to hematology.",
+  Other: "",
+};
 
 interface DifferentialCardProps {
-  result: DifferentialResult;
+  result: Pick<DifferentialResult, "ranked" | "clues" | "findingsUsed">;
+  eyebrow?: string;
+  title?: string;
+  onClearAll?: () => void;
+  clearLabel?: string;
+  showPrint?: boolean;
 }
 
-export function DifferentialCard({ result }: DifferentialCardProps) {
+export function DifferentialCard({
+  result,
+  eyebrow = "Live Clinical Evaluation",
+  title = "Which disease could it be?",
+  onClearAll,
+  clearLabel = "Clear all",
+  showPrint = false,
+}: DifferentialCardProps) {
   const top = result.ranked[0];
   const empty = result.findingsUsed === 0;
+  const level = empty ? null : levelFor(top.probability);
 
   return (
     <div className="rounded-2xl border border-border bg-card p-6 md:p-7 shadow-mockup print-break-inside-avoid">
-      <div className="pb-4 border-b border-border">
-        <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-          Differential · Beta
-        </span>
-        <h2 className="font-serif text-2xl font-medium text-foreground">Which disease could it be?</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          Sarcoidosis vs tuberculosis vs lymphoma vs other look-alikes, from the same findings.
-        </p>
+      <div className="flex items-start justify-between gap-3 pb-4 border-b border-border">
+        <div>
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">{eyebrow}</span>
+          <h2 className="font-serif text-2xl font-medium text-foreground">{title}</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">Sarcoidosis vs tuberculosis vs lymphoma vs other look-alikes.</p>
+        </div>
+        {level && (
+          <span
+            className="shrink-0 inline-flex items-center rounded-full border px-3 py-1 text-[12px] font-semibold"
+            style={{ color: LEVEL_COLORS[level], borderColor: `${LEVEL_COLORS[level]}55`, backgroundColor: `${LEVEL_COLORS[level]}14` }}
+          >
+            {level}
+          </span>
+        )}
       </div>
 
       <div className="pt-4">
         {empty ? (
           <p className="text-[14px] text-muted-foreground">No findings yet. All four start equal at 25%.</p>
         ) : (
-          <p className="text-[15px] text-foreground">
-            Most likely:{" "}
-            <span className="font-semibold" style={{ color: DIFFERENTIAL_COLORS[top.disease] }}>
-              {top.disease}
-            </span>{" "}
-            <span className="tabular-nums text-muted-foreground">({Math.round(top.probability * 100)}%)</span>
-          </p>
+          <div>
+            <span className="block text-[13px] text-muted-foreground">Most likely</span>
+            <div className="flex items-baseline gap-3">
+              <span className="font-serif text-[40px] font-semibold leading-tight" style={{ color: DISEASE_COLORS[top.disease] }}>
+                {top.disease}
+              </span>
+              <span className="font-serif text-[28px] font-semibold tabular-nums text-foreground">
+                {Math.round(top.probability * 100)}%
+              </span>
+            </div>
+          </div>
         )}
 
         <div className="mt-4 space-y-3">
@@ -50,7 +82,7 @@ export function DifferentialCard({ result }: DifferentialCardProps) {
                 <div className="mt-1 h-2.5 w-full rounded-full bg-muted overflow-hidden">
                   <div
                     className="h-full rounded-full transition-[width] duration-500"
-                    style={{ width: `${pct}%`, backgroundColor: DIFFERENTIAL_COLORS[disease] }}
+                    style={{ width: `${pct}%`, backgroundColor: DISEASE_COLORS[disease] }}
                   />
                 </div>
               </div>
@@ -64,15 +96,21 @@ export function DifferentialCard({ result }: DifferentialCardProps) {
               Strongest clues
             </span>
             <ul className="space-y-1.5">
-              {result.clues.slice(0, 5).map((c) => (
-                <li key={c.label} className="flex items-center justify-between text-[13px]">
+              {result.clues.slice(0, 6).map((c) => (
+                <li key={c.label} className="flex items-center justify-between gap-3 text-[13px]">
                   <span className="text-foreground">{c.label}</span>
-                  <span className="font-medium" style={{ color: DIFFERENTIAL_COLORS[c.favours] }}>
+                  <span className="font-medium shrink-0" style={{ color: DISEASE_COLORS[c.favours] }}>
                     → {c.favours}
                   </span>
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {level && level !== "Low" && top.disease !== "Other" && (
+          <div className="mt-5 rounded-lg border border-[#E3A21A]/40 bg-[#E3A21A]/[0.08] p-3 text-[13px] text-foreground">
+            Suggested next step: {NEXT_STEP[top.disease]}
           </div>
         )}
 
@@ -83,6 +121,31 @@ export function DifferentialCard({ result }: DifferentialCardProps) {
             {Math.round(multi.results.accuracy * 100)}% correct (leave-one-out). Unticked items count as unknown.
           </span>
         </div>
+
+        {(onClearAll || showPrint) && (
+          <div className="no-print mt-5 flex gap-2">
+            {showPrint && (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-medium text-foreground hover:bg-card"
+              >
+                <Printer className="h-4 w-4 text-muted-foreground" /> Print / Save PDF
+              </button>
+            )}
+            {onClearAll && (
+              <button
+                type="button"
+                onClick={onClearAll}
+                className={cn(
+                  "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-medium text-foreground hover:bg-card"
+                )}
+              >
+                <RotateCcw className="h-4 w-4 text-muted-foreground" /> {clearLabel}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

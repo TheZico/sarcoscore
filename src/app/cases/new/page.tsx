@@ -120,7 +120,7 @@ export default function CreateReviewCasePage() {
               <p className="mt-2 text-[17px] text-muted-foreground max-w-2xl leading-relaxed">
                 Create a new patient file (with a 14-digit fake National ID),
                 then open the file to enter symptoms and laboratory
-                investigations for sarcoidosis likelihood scoring.
+                investigations and see which disease is most likely.
               </p>
             </div>
             <Link

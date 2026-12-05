@@ -44,6 +44,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DISEASE_COLORS } from "@/lib/evaluation";
 
 const fadeUp = {
   initial: { opacity: 0, y: 24 },
@@ -322,7 +323,8 @@ export default function ResearchPage() {
       "Current_Symptoms",
       "Investigations",
       "Diagnosis",
-      "Likelihood_Pct",
+      "Model_Top_Disease",
+      "Model_Pct",
       "Level",
     ];
     const rows = filteredResearchCases.map((c) => [
@@ -333,6 +335,7 @@ export default function ResearchPage() {
       `"${c.symptoms.join("; ")}"`,
       `"${c.investigations.join("; ")}"`,
       `"${c.diagnosis.replace(/"/g, '""')}"`,
+      c.topDisease,
       `${c.scorePct}%`,
       c.level,
     ]);
@@ -1068,7 +1071,7 @@ export default function ResearchPage() {
                 </h2>
                 <p className="text-[14px] text-muted-foreground">
                   Displays Case ID, Source, Age, Gender, Current Symptoms,
-                  Investigations, Diagnosis, and Likelihood Score. Personal
+                  Investigations, Diagnosis, and the model&apos;s most likely disease. Personal
                   identifiers and National IDs are excluded.
                 </p>
               </div>
@@ -1121,7 +1124,7 @@ export default function ResearchPage() {
                     <th className="py-3.5 px-4">Current Symptoms</th>
                     <th className="py-3.5 px-4">Investigations</th>
                     <th className="py-3.5 px-4">Diagnosis</th>
-                    <th className="py-3.5 px-4 text-right">Score</th>
+                    <th className="py-3.5 px-4 text-right">Model&apos;s Answer</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1155,10 +1158,11 @@ export default function ResearchPage() {
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <span
-                          className="font-serif text-lg font-semibold tabular-nums mr-2"
-                          style={{ color: levelColorHex(c.level) }}
+                          className="font-semibold mr-2"
+                          style={{ color: (DISEASE_COLORS as Record<string, string>)[c.topDisease] ?? levelColorHex(c.level) }}
                         >
-                          {c.scorePct}%
+                          {c.topDisease}{" "}
+                          <span className="font-serif text-lg tabular-nums">{c.scorePct}%</span>
                         </span>
                         <span
                           className={cn(

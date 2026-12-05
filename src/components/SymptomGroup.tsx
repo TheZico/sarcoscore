@@ -8,9 +8,6 @@ export interface FeatureItem {
   id: string;
   label: string;
   group: string;
-  points: number;
-  pct_sarcoidosis: number | null;
-  pct_other: number | null;
 }
 
 interface SymptomGroupProps {
@@ -44,7 +41,6 @@ export function SymptomGroup({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {features.map((feature) => {
           const checked = selectedIds.includes(feature.id);
-          const pts = feature.points;
           return (
             <label
               key={feature.id}
@@ -80,25 +76,6 @@ export function SymptomGroup({
                 </span>
               </div>
 
-              <span
-                title={
-                  pts > 0
-                    ? `Adds +${pts} points toward sarcoidosis likelihood`
-                    : pts < 0
-                    ? `${pts} points (more typical of a look-alike condition)`
-                    : "Neutral weight (0 points) in current prototype"
-                }
-                className={cn(
-                  "shrink-0 rounded px-2 py-0.5 text-[12px] font-semibold tabular-nums",
-                  pts > 0
-                    ? "bg-[#2E6DA4]/12 text-[#2E6DA4]"
-                    : pts < 0
-                    ? "bg-[#C0504D]/12 text-[#C0504D]"
-                    : "bg-border/70 text-muted-foreground"
-                )}
-              >
-                {pts > 0 ? `+${pts}` : pts}
-              </span>
             </label>
           );
         })}
