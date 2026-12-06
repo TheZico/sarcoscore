@@ -1,0 +1,4535 @@
+From 5871fa1524262f9362e20f463bace8f65833e3f5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 02:17:18 +0200
+Subject: [PATCH] Three-disease score with all symptoms, labs and test results;
+ Calculate button
+
+- Sarcoidosis / TB / Lymphoma only, percentages add up to 100 (Other removed)
+- 25 symptoms and 14 labs from the case sheets, each with points per disease
+- Investigations (X-ray, CT, PET-CT, TB test, sputum, biopsy, BALF, eye, heart):
+  tick the test, pick the result from a drop-down, optional note; normal results add 0
+- Lab points scaled by how abnormal the value is (1/3, 2/3, full)
+- No live score: the doctor enters everything and presses Calculate; a banner
+  shows when inputs changed after the last calculation
+- Result card shows the points each finding gave to each disease
+- Old visits (old symptom names, TB-test-only field) are re-scored on load
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017fZHZCrTc7PfrCREEk2pAT
+---
+ src/app/admin/page.tsx                       |    4 +-
+ src/app/check/page.tsx                       |  124 +-
+ src/app/insights/page.tsx                    |    6 +-
+ src/app/method/page.tsx                      |   16 +-
+ src/app/page.tsx                             |   13 +-
+ src/app/patients/[id]/page.tsx               |   95 +-
+ src/components/DifferentialCard.tsx          |   83 +-
+ src/components/TbTestPicker.tsx              |   37 -
+ src/components/TestsPicker.tsx               |   86 +
+ src/components/charts/DifferentialCharts.tsx |   21 +-
+ src/data/model_multi.json                    | 3004 +++++++++++++-----
+ src/data/seed.ts                             |    1 +
+ src/lib/db.ts                                |   20 +-
+ src/lib/differential.test.ts                 |   61 +-
+ src/lib/differential.ts                      |  197 +-
+ src/lib/evaluation.ts                        |   99 +-
+ 16 files changed, 2809 insertions(+), 1058 deletions(-)
+ delete mode 100644 src/components/TbTestPicker.tsx
+ create mode 100644 src/components/TestsPicker.tsx
+
+diff --git a/src/app/admin/page.tsx b/src/app/admin/page.tsx
+index 1caddd9..7a240b0 100644
+--- a/src/app/admin/page.tsx
++++ b/src/app/admin/page.tsx
+@@ -936,7 +936,7 @@ export default function SystemManagementPage() {
+                 Active model · {MODEL_VERSION}
+               </span>
+               <h2 className="font-serif text-2xl font-medium text-foreground mb-2">
+-                Disease model (Sarcoidosis vs TB vs Lymphoma vs Other)
++                Disease model (Sarcoidosis · TB · Lymphoma)
+               </h2>
+               <p className="text-[15px] text-muted-foreground mb-5 max-w-3xl">
+                 Evaluations now come from the disease model trained on {multi.results.cases} published
+@@ -944,7 +944,7 @@ export default function SystemManagementPage() {
+                 cases to the model repository and regenerate <code>model_multi.json</code>. The old
+                 sarcoidosis points and lab-range overrides no longer affect evaluations.
+               </p>
+-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
++              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
+                 {multi.results.per_disease.map((d) => (
+                   <div key={d.disease} className="rounded-lg border border-border bg-background p-3">
+                     <span className="block text-[12px] text-muted-foreground">{d.disease}</span>
+diff --git a/src/app/check/page.tsx b/src/app/check/page.tsx
+index dfd60a6..5862344 100644
+--- a/src/app/check/page.tsx
++++ b/src/app/check/page.tsx
+@@ -8,30 +8,30 @@ import { canUseQuickCalculator } from "@/lib/rls";
+ import { SymptomGroup } from "@/components/SymptomGroup";
+ import { LabInput } from "@/components/LabInput";
+ import { DifferentialCard } from "@/components/DifferentialCard";
+-import { TbTestPicker } from "@/components/TbTestPicker";
+-import { evaluate, EVAL_FINDINGS, EVAL_LABS, GROUP_ORDER, DISEASE_COLORS, TbTest } from "@/lib/evaluation";
+-import { RotateCcw, Sparkles, ChevronUp, X } from "lucide-react";
++import { TestsPicker } from "@/components/TestsPicker";
++import { evaluate, EVAL_FINDINGS, EVAL_LABS, GROUP_ORDER, DISEASE_COLORS, TestResults, Evaluation } from "@/lib/evaluation";
++import { RotateCcw, Sparkles, ChevronUp, X, Calculator } from "lucide-react";
+ 
+-type Preset = { name: string; symptoms: string[]; labs: Record<string, string>; tbTest: TbTest };
++type Preset = { name: string; symptoms: string[]; labs: Record<string, string>; tests: TestResults };
+ 
+ const PRESETS: Preset[] = [
+   {
+     name: "Typical sarcoidosis",
+-    symptoms: ["dry_cough", "shortness_of_breath", "imaging_enlarged_chest_lymph_nodes", "skin_lesions_itching"],
++    symptoms: ["cough", "dyspnea", "skin", "joint_bone"],
+     labs: { ace: "110" },
+-    tbTest: "negative",
++    tests: { cxr: "bilateral_hilar", tb_test: "negative" },
+   },
+   {
+     name: "Typical TB",
+-    symptoms: ["fever_fatigue", "night_sweats", "weight_loss", "dry_cough"],
+-    labs: {},
+-    tbTest: "positive",
++    symptoms: ["fever", "night_sweats", "weight_loss", "cough"],
++    labs: { esr: "70" },
++    tests: { tb_test: "positive", cxr: "cavitation" },
+   },
+   {
+     name: "Typical lymphoma",
+-    symptoms: ["enlarged_lymph_nodes", "enlarged_spleen", "night_sweats", "weight_loss"],
++    symptoms: ["lymph_nodes", "spleen", "night_sweats", "itching"],
+     labs: { ldh: "600" },
+-    tbTest: "not_done",
++    tests: { ct: "bulky_mass" },
+   },
+ ];
+ 
+@@ -49,7 +49,9 @@ export default function CheckPatientPage() {
+   const router = useRouter();
+   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
+   const [labStrings, setLabStrings] = useState<Record<string, string>>({});
+-  const [tbTest, setTbTest] = useState<TbTest>("not_done");
++  const [tests, setTests] = useState<TestResults>({});
++  const [result, setResult] = useState<Evaluation | null>(null);
++  const [calcKey, setCalcKey] = useState("");
+   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+ 
+   useEffect(() => {
+@@ -66,15 +68,20 @@ export default function CheckPatientPage() {
+     []
+   );
+ 
+-  const evaluation = useMemo(
+-    () => evaluate(selectedSymptoms, toNumbers(labStrings), tbTest),
+-    [selectedSymptoms, labStrings, tbTest]
+-  );
++  const inputKey = JSON.stringify([selectedSymptoms, labStrings, tests]);
++  const stale = result !== null && calcKey !== inputKey;
++  const missingResult = Object.keys(tests).some((k) => k.startsWith("done:") && !tests[k.slice(5)]);
++
++  const handleCalculate = () => {
++    setResult(evaluate(selectedSymptoms, toNumbers(labStrings), tests));
++    setCalcKey(inputKey);
++    if (typeof window !== "undefined" && window.innerWidth < 1024) setMobileSheetOpen(true);
++  };
+ 
+   const presetLabels = useMemo(
+     () =>
+       PRESETS.map((p) => {
+-        const e = evaluate(p.symptoms, toNumbers(p.labs), p.tbTest);
++        const e = evaluate(p.symptoms, toNumbers(p.labs), p.tests);
+         return `${p.name} (${e.topDisease} ${Math.round(e.probability * 100)}%)`;
+       }),
+     []
+@@ -86,19 +93,32 @@ export default function CheckPatientPage() {
+   const handleClearAll = () => {
+     setSelectedSymptoms([]);
+     setLabStrings({});
+-    setTbTest("not_done");
++    setTests({});
++    setResult(null);
++    setCalcKey("");
+   };
+ 
+   const handleLoadPreset = (p: Preset) => {
+     setSelectedSymptoms([...p.symptoms]);
+     setLabStrings({ ...p.labs });
+-    setTbTest(p.tbTest);
++    setTests({ ...p.tests });
++    setResult(null);
+   };
+ 
+   if (!ready || !canUseQuickCalculator(user)) return null;
+ 
+-  const empty = evaluation.findingsUsed === 0;
+-  const topColor = DISEASE_COLORS[evaluation.topDisease];
++  const topColor = result ? DISEASE_COLORS[result.topDisease] : undefined;
++
++  const calcButton = (
++    <button
++      type="button"
++      onClick={handleCalculate}
++      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3.5 text-[16px] font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
++    >
++      <Calculator className="h-5 w-5" />
++      Calculate score
++    </button>
++  );
+ 
+   return (
+     <div className="mx-auto max-w-[1140px] px-5 pt-10 pb-28 lg:pb-16 md:px-10 md:pt-14 lg:px-16">
+@@ -115,12 +135,13 @@ export default function CheckPatientPage() {
+       >
+         <div className="max-w-2xl">
+           <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary mb-2">
+-            SARCOSCORE · LIVE CHECKER
++            SARCOSCORE · CHECKER
+           </span>
+           <h1 className="font-serif text-3xl md:text-[40px] font-medium text-foreground leading-[1.15]">Check a patient</h1>
+           <p className="mt-2.5 text-[16px] text-muted-foreground leading-relaxed">
+-            Tick the patient&apos;s findings and enter any test results. The model ranks sarcoidosis, tuberculosis,
+-            lymphoma and other look-alikes, and updates live with every change.
++            Tick the patient&apos;s symptoms, enter lab values and test / scan results, then press{" "}
++            <strong>Calculate score</strong>. You get the chance of sarcoidosis, tuberculosis and lymphoma, adding up to
++            100%, with the points each finding gave.
+           </p>
+         </div>
+ 
+@@ -164,11 +185,8 @@ export default function CheckPatientPage() {
+ 
+           <div className="rounded-xl border border-border bg-card/65 p-5 md:p-6">
+             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-border/80">
+-              <h2 className="font-serif text-[22px] font-medium text-foreground leading-snug">Tests (optional)</h2>
+-              <span className="text-[13px] text-muted-foreground">Empty means the test wasn&apos;t done</span>
+-            </div>
+-            <div className="mb-3.5">
+-              <TbTestPicker value={tbTest} onChange={setTbTest} />
++              <h2 className="font-serif text-[22px] font-medium text-foreground leading-snug">Lab tests</h2>
++              <span className="text-[13px] text-muted-foreground">Leave empty if not done. Normal values add 0 points.</span>
+             </div>
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+               {EVAL_LABS.map((lab) => (
+@@ -182,6 +200,21 @@ export default function CheckPatientPage() {
+             </div>
+           </div>
+ 
++          <div className="rounded-xl border border-border bg-card/65 p-5 md:p-6">
++            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-border/80">
++              <h2 className="font-serif text-[22px] font-medium text-foreground leading-snug">Investigations &amp; scans</h2>
++              <span className="text-[13px] text-muted-foreground">Tick a test, then choose its result</span>
++            </div>
++            <TestsPicker value={tests} onChange={setTests} />
++          </div>
++
++          <div className="space-y-2">
++            {missingResult && (
++              <p className="text-[13px] text-[#C0504D]">Some ticked tests have no result chosen; they will not be scored.</p>
++            )}
++            {calcButton}
++          </div>
++
+           <div className="flex items-center justify-between rounded-xl border border-border bg-card/40 px-5 py-4">
+             <span className="text-[13px] text-muted-foreground">No data leaves the browser, and nothing is saved.</span>
+             <button
+@@ -196,26 +229,39 @@ export default function CheckPatientPage() {
+         </div>
+ 
+         <div className="lg:col-span-5 lg:sticky lg:top-24">
+-          <DifferentialCard result={evaluation} onClearAll={handleClearAll} showPrint />
++          {result ? (
++            <DifferentialCard result={result} stale={stale} onClearAll={handleClearAll} showPrint />
++          ) : (
++            <div className="rounded-2xl border border-dashed border-border bg-card/50 p-7 text-center">
++              <Calculator className="mx-auto h-8 w-8 text-primary" />
++              <h2 className="mt-3 font-serif text-2xl font-medium text-foreground">No score yet</h2>
++              <p className="mt-2 text-[14px] text-muted-foreground">
++                Enter everything on the left, then press <strong>Calculate score</strong>.
++              </p>
++              <div className="mt-5 no-print">{calcButton}</div>
++            </div>
++          )}
+         </div>
+       </div>
+ 
+       <div className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40">
+         <button
+           type="button"
+-          onClick={() => setMobileSheetOpen(true)}
++          onClick={() => (result ? setMobileSheetOpen(true) : handleCalculate())}
+           className="flex w-full items-center justify-between border-t border-border bg-background/95 backdrop-blur-md px-5 py-3.5 shadow-mockup focus:outline-none"
+           aria-label="Expand full result"
+         >
+           <div className="text-left">
+-            {empty ? (
+-              <span className="text-[14px] font-medium text-foreground">No findings yet</span>
++            {!result ? (
++              <span className="text-[14px] font-semibold text-primary">Tap to calculate score</span>
+             ) : (
+               <span className="font-serif text-2xl font-semibold leading-none" style={{ color: topColor }}>
+-                {evaluation.topDisease} {Math.round(evaluation.probability * 100)}%
++                {result.topDisease} {Math.round(result.probability * 100)}%
+               </span>
+             )}
+-            <span className="block text-[11px] text-muted-foreground mt-1">Tap to see all four diseases</span>
++            <span className="block text-[11px] text-muted-foreground mt-1">
++              {stale ? "Inputs changed: press Calculate again" : "Sarcoidosis · TB · Lymphoma"}
++            </span>
+           </div>
+           <span className="inline-flex items-center gap-1 rounded-lg bg-card px-3 py-1.5 text-[12px] font-medium text-foreground border border-border">
+             <span>Details</span>
+@@ -253,13 +299,15 @@ export default function CheckPatientPage() {
+                   <X className="h-4 w-4" />
+                 </button>
+               </div>
+-              <DifferentialCard
+-                result={evaluation}
++              {result && <DifferentialCard
++                result={result}
++                stale={stale}
+                 onClearAll={() => {
+                   handleClearAll();
+                   setMobileSheetOpen(false);
+                 }}
+-              />
++              />}
++              {stale && <div className="mt-3">{calcButton}</div>}
+             </motion.div>
+           </div>
+         )}
+diff --git a/src/app/insights/page.tsx b/src/app/insights/page.tsx
+index d487e7f..bf11d7e 100644
+--- a/src/app/insights/page.tsx
++++ b/src/app/insights/page.tsx
+@@ -61,7 +61,7 @@ export default function InsightsPage() {
+             </h1>
+             <p className="mt-3 text-[17px] text-muted-foreground leading-relaxed">
+               Findings from {multi.results.cases} published clinical cases of
+-              sarcoidosis, tuberculosis, lymphoma and other look-alikes, and
++              sarcoidosis, tuberculosis and lymphoma, and
+               how well the disease model tells them apart.
+             </p>
+           </div>
+@@ -101,7 +101,7 @@ export default function InsightsPage() {
+             {multi.results.cases} cases
+           </p>
+           <p className="mt-1 text-[14px] text-muted-foreground">
+-            {multi.results.per_disease.map((d) => `${d.cases} ${d.disease === "Other" ? "other" : d.disease.toLowerCase()}`).join(" · ")}
++            {multi.results.per_disease.map((d) => `${d.cases} ${d.disease.toLowerCase()}`).join(" · ")}
+           </p>
+         </div>
+ 
+@@ -185,7 +185,7 @@ export default function InsightsPage() {
+           Sarcoidosis vs. Tuberculosis vs. Lymphoma
+         </h2>
+         <p className="text-[14px] text-muted-foreground mb-6">
+-          {multi.results.cases} published cases ({multi.results.per_disease.map((d) => `${d.cases} ${d.disease === "Other" ? "other look-alikes" : d.disease.toLowerCase()}`).join(", ")}).
++          {multi.results.cases} published cases ({multi.results.per_disease.map((d) => `${d.cases} ${d.disease.toLowerCase()}`).join(", ")}).
+           Leave-one-out test: the right disease was picked {Math.round(multi.results.accuracy * 100)}% of the time
+           (balanced accuracy {Math.round(multi.results.balanced_accuracy * 100)}%).
+         </p>
+diff --git a/src/app/method/page.tsx b/src/app/method/page.tsx
+index c90abbc..c1ca43d 100644
+--- a/src/app/method/page.tsx
++++ b/src/app/method/page.tsx
+@@ -53,8 +53,8 @@ export default function MethodPage() {
+                 disease model
+               </strong>{" "}
+               built from published case reports to compare a patient&apos;s
+-              findings with sarcoidosis, tuberculosis, lymphoma and other
+-              look-alikes, and show how likely each one is.
++              findings with sarcoidosis, tuberculosis and lymphoma, and show
++              the chance of each (the three add up to 100%).
+             </p>
+           </div>
+           {canUseQuickCalculator(user) ? (
+@@ -114,7 +114,7 @@ export default function MethodPage() {
+               {multi.results.per_disease.map((d, i) => (
+                 <span key={d.disease}>
+                   {i > 0 ? ", " : ""}
+-                  <strong>{d.cases}</strong> {d.disease === "Other" ? "other" : d.disease.toLowerCase()}
++                  <strong>{d.cases}</strong> {d.disease.toLowerCase()}
+                 </span>
+               ))}
+               ).
+@@ -188,7 +188,7 @@ export default function MethodPage() {
+                 How it learns
+               </h2>
+               <p className="text-[16px] leading-relaxed text-foreground/90">
+-                For each disease (sarcoidosis, tuberculosis, lymphoma and other look-alikes) the model counts how often each finding is present in that disease&apos;s published cases. This is a Naive Bayes model. Where a disease has few records for a finding, a rough expert starting value fills the gap.
++                For each disease (sarcoidosis, tuberculosis and lymphoma) the model counts how often each symptom, abnormal lab and test result is seen in that disease&apos;s published cases, and turns it into points: a finding seen twice as often in one disease as on average gives it +1 point. This is a Naive Bayes model. Where a disease has few records for a finding (and for scan and biopsy results, which have no case data yet), a rough expert starting value fills the gap.
+               </p>
+             </div>
+             <div className="mt-6 pt-4 border-t border-border/70 flex items-center justify-between text-[13px] text-muted-foreground">
+@@ -208,12 +208,12 @@ export default function MethodPage() {
+                 How it answers
+               </h2>
+               <p className="text-[16px] leading-relaxed text-foreground/90">
+-                Every patient starts with the four groups equal at 25% each. Each finding the patient has makes the diseases where it is common more likely and the others less likely. Labs count once they are above or below their normal limit. The four percentages always add up to 100%.
++                Every patient starts with the three diseases equal at 33% each. The doctor enters everything and presses Calculate. Each finding adds its points to each disease; every extra point doubles the odds. Lab points are scaled by how far the value is outside the normal range (1/3, 2/3 or full). Normal labs and normal / negative test results add 0. The three percentages always add up to 100%.
+               </p>
+             </div>
+             <div className="mt-6 pt-4 border-t border-border/70 flex items-center justify-between text-[13px] text-muted-foreground">
+               <span>Starting chance</span>
+-              <span className="font-semibold text-foreground">25% each</span>
++              <span className="font-semibold text-foreground">33% each</span>
+             </div>
+           </motion.section>
+           <motion.section
+@@ -308,8 +308,8 @@ export default function MethodPage() {
+                 </p>
+               </div>
+               <div className="mt-4 pt-3 border-t border-primary/20 text-[12px] text-muted-foreground">
+-                Naive Bayes model ({multi.features.length} findings ·{" "}
+-                {multi.classes.length} groups)
++                Points model ({multi.features.length} scored findings ·{" "}
++                {multi.classes.length} diseases)
+               </div>
+             </div>
+ 
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 618859d..df2479a 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -76,9 +76,10 @@ export default function HomePage() {
+               Helping doctors suspect sarcoidosis earlier.
+             </h1>
+             <p className="mt-5 text-[17px] leading-[1.7] text-muted-foreground max-w-xl">
+-              Enter a patient&apos;s symptoms, imaging findings and test
+-              results to see how likely sarcoidosis is compared with its main
+-              look-alikes, tuberculosis and lymphoma, with the clues behind it.
++              Enter a patient&apos;s symptoms, lab values and scan / test
++              results, press Calculate, and see the chance of sarcoidosis,
++              tuberculosis and lymphoma (adding up to 100%), with the points
++              behind it.
+             </p>
+ 
+             <div className="mt-8 flex flex-wrap items-center gap-3.5">
+@@ -270,7 +271,7 @@ export default function HomePage() {
+               </div>
+               <div className="mt-5 pt-3.5 border-t border-primary/20 text-[13px] font-medium text-muted-foreground">
+                 Disease model ({multi.features.length} findings ·{" "}
+-                {multi.results.cases} cases · {multi.classes.length} groups)
++                {multi.results.cases} cases · {multi.classes.length} diseases)
+               </div>
+             </div>
+ 
+@@ -337,10 +338,6 @@ export default function HomePage() {
+                 {multi.results.per_disease[0].cases} sarcoidosis,{" "}
+                 {multi.results.per_disease[1].cases} tuberculosis and{" "}
+                 {multi.results.per_disease[2].cases} lymphoma cases
+-              </strong>{" "}
+-              plus{" "}
+-              <strong>
+-                {multi.results.per_disease[3].cases} other look-alikes
+               </strong>
+               , so the model learns how each disease presents.
+             </p>
+diff --git a/src/app/patients/[id]/page.tsx b/src/app/patients/[id]/page.tsx
+index 28284df..aa46bff 100644
+--- a/src/app/patients/[id]/page.tsx
++++ b/src/app/patients/[id]/page.tsx
+@@ -32,14 +32,16 @@ import {
+   GROUP_ORDER,
+   DISEASE_COLORS,
+   MODEL_VERSION,
+-  TbTest,
++  TestResults,
++  Evaluation,
++  describeTests,
+ } from "@/lib/evaluation";
+ import multi from "@/data/model_multi.json";
+ import model from "@/data/model.json";
+ import { SymptomGroup } from "@/components/SymptomGroup";
+ import { LabInput } from "@/components/LabInput";
+ import { DifferentialCard } from "@/components/DifferentialCard";
+-import { TbTestPicker } from "@/components/TbTestPicker";
++import { TestsPicker } from "@/components/TestsPicker";
+ import {
+   Edit3,
+   Save,
+@@ -154,7 +156,9 @@ function PatientProfileContent() {
+     "ACE",
+   ]);
+   const [visitNotes, setVisitNotes] = useState("");
+-  const [tbTest, setTbTest] = useState<TbTest>("not_done");
++  const [tests, setTests] = useState<TestResults>({});
++  const [visitResult, setVisitResult] = useState<Evaluation | null>(null);
++  const [visitCalcKey, setVisitCalcKey] = useState("");
+ 
+   // Findings used by the disease model — same list as the Check page
+   const symptomFeatures = EVAL_FINDINGS;
+@@ -195,10 +199,19 @@ function PatientProfileContent() {
+     return record;
+   }, [labStrings]);
+ 
+-  const liveEvaluation = useMemo(
+-    () => evaluate(selectedSymptoms, numericLabs, tbTest),
+-    [selectedSymptoms, numericLabs, tbTest]
+-  );
++  const visitInputKey = JSON.stringify([selectedSymptoms, labStrings, tests]);
++  const visitStale = visitResult !== null && visitCalcKey !== visitInputKey;
++  const handleCalculateVisit = () => {
++    setVisitResult(evaluate(selectedSymptoms, numericLabs, tests));
++    setVisitCalcKey(visitInputKey);
++  };
++  const clearVisitForm = () => {
++    setSelectedSymptoms([]);
++    setLabStrings({});
++    setTests({});
++    setVisitResult(null);
++    setVisitCalcKey("");
++  };
+ 
+   const handleSavePersonalInfo = (e: React.FormEvent) => {
+     e.preventDefault();
+@@ -251,15 +264,14 @@ function PatientProfileContent() {
+         symptoms: selectedSymptoms,
+         labs: numericLabs,
+         investigations: selectedInvestigations,
+-        tbTest,
++        tests,
+         clinicalNotes:
+           visitNotes.trim() ||
+           "Clinical evaluation recorded via SarcoScore checker.",
+       });
+       setShowAddVisit(false);
+       setSelectedSymptoms([]);
+-      setLabStrings({});
+-      setTbTest("not_done");
++      clearVisitForm();
+       setVisitNotes("");
+       setSavedNotice(
+         `New clinical visit saved: most likely ${savedVisit.topDisease} (${Math.round(savedVisit.probability * 100)}%).`
+@@ -276,12 +288,12 @@ function PatientProfileContent() {
+ 
+   const latestEvalBreakdown = useMemo(() => {
+     if (!latestVisit) return null;
+-    return evaluate(latestVisit.symptoms, latestVisit.labs, latestVisit.tbTest ?? "not_done");
++    return evaluate(latestVisit.symptoms, latestVisit.labs, latestVisit.tests ?? latestVisit.tbTest);
+   }, [latestVisit]);
+ 
+   const chartData = useMemo(() => {
+     return visits.map((v, idx) => {
+-      const probs = v.probabilities ?? evaluate(v.symptoms, v.labs, v.tbTest ?? "not_done").probabilities;
++      const probs = evaluate(v.symptoms, v.labs, v.tests ?? v.tbTest).probabilities;
+       const row: Record<string, string | number> = { visitLabel: `Visit ${idx + 1} (${v.date.slice(0, 10)})` };
+       for (const c of multi.classes) row[c] = Math.round((probs as Record<string, number>)[c] * 100);
+       return row;
+@@ -599,9 +611,6 @@ function PatientProfileContent() {
+                         Compared with normal ranges; abnormal values feed the
+                         disease model. Leave empty if not done.
+                       </p>
+-                      <div className="mb-3.5">
+-                        <TbTestPicker value={tbTest} onChange={setTbTest} />
+-                      </div>
+                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                         {labRanges.map((lab) => (
+                           <LabInput
+@@ -616,6 +625,25 @@ function PatientProfileContent() {
+                       </div>
+                     </div>
+ 
++                    <div className="rounded-xl border border-border bg-background/80 p-5">
++                      <h3 className="font-serif text-xl font-medium text-foreground mb-1">
++                        Investigations &amp; Scans (scored)
++                      </h3>
++                      <p className="text-[13px] text-muted-foreground mb-4">
++                        Tick a test, then choose its result. Normal results are recorded but add no points.
++                      </p>
++                      <TestsPicker value={tests} onChange={setTests} />
++                    </div>
++
++                    <button
++                      type="button"
++                      onClick={handleCalculateVisit}
++                      className="w-full inline-flex items-center justify-center gap-2 rounded-lg border-2 border-primary bg-background px-5 py-3 text-[15px] font-semibold text-primary hover:bg-primary/5 transition-colors"
++                    >
++                      <Activity className="h-4 w-4" />
++                      <span>Calculate score</span>
++                    </button>
++
+                     {/* Ordered Investigations & Clinical Visit Notes */}
+                     <div className="rounded-xl border border-border bg-background/80 p-5 space-y-4">
+                       <div>
+@@ -676,14 +704,23 @@ function PatientProfileContent() {
+ 
+                   {/* Sticky Live Result Card */}
+                   <div className="lg:col-span-5 lg:sticky lg:top-24">
+-                    <DifferentialCard
+-                      result={liveEvaluation}
+-                      onClearAll={() => {
+-                        setSelectedSymptoms([]);
+-                        setLabStrings({});
+-                        setTbTest("not_done");
+-                      }}
+-                    />
++                    {visitResult ? (
++                      <DifferentialCard result={visitResult} stale={visitStale} onClearAll={clearVisitForm} />
++                    ) : (
++                      <div className="rounded-2xl border border-dashed border-border bg-card/50 p-7 text-center">
++                        <h2 className="font-serif text-2xl font-medium text-foreground">No score yet</h2>
++                        <p className="mt-2 text-[14px] text-muted-foreground">
++                          Enter the symptoms, labs and test results, then press <strong>Calculate score</strong>.
++                        </p>
++                        <button
++                          type="button"
++                          onClick={handleCalculateVisit}
++                          className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-[14px] font-semibold text-primary-foreground"
++                        >
++                          Calculate score
++                        </button>
++                      </div>
++                    )}
+                   </div>
+                 </div>
+               </motion.section>
+@@ -840,6 +877,18 @@ function PatientProfileContent() {
+ 
+               {/* Right 5 Cols: Latest Score Result Card */}
+               <div className="lg:col-span-5">
++                {latestVisit && describeTests(latestVisit.tests ?? latestVisit.tbTest).length > 0 && (
++                  <div className="mb-4 rounded-xl border border-border bg-card p-4">
++                    <span className="block text-[12px] font-semibold uppercase tracking-[0.12em] text-muted-foreground mb-2">
++                      Test &amp; scan results (latest visit)
++                    </span>
++                    <ul className="space-y-1 text-[13px] text-foreground">
++                      {describeTests(latestVisit.tests ?? latestVisit.tbTest).map((t) => (
++                        <li key={t}>{t}</li>
++                      ))}
++                    </ul>
++                  </div>
++                )}
+                 {latestVisit && latestEvalBreakdown ? (
+                   <DifferentialCard
+                     result={latestEvalBreakdown}
+diff --git a/src/components/DifferentialCard.tsx b/src/components/DifferentialCard.tsx
+index 40e65db..d48f25f 100644
+--- a/src/components/DifferentialCard.tsx
++++ b/src/components/DifferentialCard.tsx
+@@ -3,7 +3,7 @@
+ import React from "react";
+ import { Info, Printer, RotateCcw } from "lucide-react";
+ import multi from "@/data/model_multi.json";
+-import { DifferentialResult } from "@/lib/differential";
++import { DifferentialResult, DiseaseClass } from "@/lib/differential";
+ import { DISEASE_COLORS, levelFor, LEVEL_COLORS } from "@/lib/evaluation";
+ import { cn } from "@/lib/utils";
+ 
+@@ -11,11 +11,13 @@ const NEXT_STEP: Record<string, string> = {
+   Sarcoidosis: "rule out TB and lymphoma, then chest CT and biopsy (looking for non-caseating granulomas) with specialist review.",
+   Tuberculosis: "sputum smear, culture or GeneXpert and chest imaging; refer to a chest / TB specialist.",
+   Lymphoma: "lymph-node or tissue biopsy and CT/PET staging; refer to hematology.",
+-  Other: "",
+ };
+ 
++const ORDER: DiseaseClass[] = ["Sarcoidosis", "Tuberculosis", "Lymphoma"];
++
+ interface DifferentialCardProps {
+-  result: Pick<DifferentialResult, "ranked" | "clues" | "findingsUsed">;
++  result: Pick<DifferentialResult, "ranked" | "clues" | "findingsUsed"> & Partial<Pick<DifferentialResult, "rows" | "totals">>;
++  stale?: boolean;
+   eyebrow?: string;
+   title?: string;
+   onClearAll?: () => void;
+@@ -25,11 +27,12 @@ interface DifferentialCardProps {
+ 
+ export function DifferentialCard({
+   result,
+-  eyebrow = "Live Clinical Evaluation",
++  eyebrow = "Clinical Evaluation",
+   title = "Which disease could it be?",
+   onClearAll,
+   clearLabel = "Clear all",
+   showPrint = false,
++  stale = false,
+ }: DifferentialCardProps) {
+   const top = result.ranked[0];
+   const empty = result.findingsUsed === 0;
+@@ -41,7 +44,7 @@ export function DifferentialCard({
+         <div>
+           <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">{eyebrow}</span>
+           <h2 className="font-serif text-2xl font-medium text-foreground">{title}</h2>
+-          <p className="mt-1 text-[13px] text-muted-foreground">Sarcoidosis vs tuberculosis vs lymphoma vs other look-alikes.</p>
++          <p className="mt-1 text-[13px] text-muted-foreground">Chance of sarcoidosis, tuberculosis and lymphoma (adds up to 100%).</p>
+         </div>
+         {level && (
+           <span
+@@ -53,9 +56,15 @@ export function DifferentialCard({
+         )}
+       </div>
+ 
+-      <div className="pt-4">
++      {stale && (
++        <div className="no-print mt-4 rounded-lg border border-[#E3A21A]/50 bg-[#E3A21A]/[0.10] p-3 text-[13px] font-medium text-foreground">
++          Inputs changed. Press <strong>Calculate</strong> again to update the score.
++        </div>
++      )}
++
++      <div className={cn("pt-4", stale && "opacity-50")}>
+         {empty ? (
+-          <p className="text-[14px] text-muted-foreground">No findings yet. All four start equal at 25%.</p>
++          <p className="text-[14px] text-muted-foreground">No findings entered. All three start equal at 33%.</p>
+         ) : (
+           <div>
+             <span className="block text-[13px] text-muted-foreground">Most likely</span>
+@@ -108,7 +117,63 @@ export function DifferentialCard({
+           </div>
+         )}
+ 
+-        {level && level !== "Low" && top.disease !== "Other" && (
++        {result.rows && result.rows.length > 0 && result.totals && (
++          <details className="mt-5 rounded-lg border border-border bg-background/70" open>
++            <summary className="cursor-pointer px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
++              Score for each finding
++            </summary>
++            <div className="overflow-x-auto">
++              <table className="w-full text-[12px] border-collapse">
++                <thead>
++                  <tr className="border-y border-border text-muted-foreground">
++                    <th className="py-1.5 px-3 text-left font-medium">Finding</th>
++                    {ORDER.map((d) => (
++                        <th key={d} className="py-1.5 px-2 text-right font-semibold" style={{ color: DISEASE_COLORS[d] }}>
++                          {d === "Tuberculosis" ? "TB" : d === "Sarcoidosis" ? "Sarc" : "Lymph"}
++                        </th>
++                      ))}
++                  </tr>
++                </thead>
++                <tbody className="divide-y divide-border">
++                  {result.rows.map((r) => (
++                    <tr key={r.key}>
++                      <td className="py-1.5 px-3 text-foreground">
++                        {r.label}
++                        {r.weight < 1 && <span className="text-muted-foreground"> ×{r.weight.toFixed(2)}</span>}
++                      </td>
++                      {ORDER.map((d) => {
++                          const v = r.points[d];
++                          return (
++                            <td key={d} className={cn("py-1.5 px-2 text-right tabular-nums", v > 0 ? "text-foreground font-medium" : "text-muted-foreground")}>
++                              {v > 0 ? "+" : ""}
++                              {v.toFixed(1)}
++                            </td>
++                          );
++                        })}
++                    </tr>
++                  ))}
++                  <tr className="bg-card/60 font-semibold">
++                    <td className="py-1.5 px-3 text-foreground">Total points</td>
++                    {ORDER.map((d) => {
++                        const v = result.totals![d];
++                        return (
++                          <td key={d} className="py-1.5 px-2 text-right tabular-nums text-foreground">
++                            {v > 0 ? "+" : ""}
++                            {v.toFixed(1)}
++                          </td>
++                        );
++                      })}
++                  </tr>
++                </tbody>
++              </table>
++            </div>
++            <p className="px-3 py-2 text-[11px] text-muted-foreground border-t border-border">
++              Each extra point doubles the odds. Normal results add 0. Lab points are scaled by how abnormal the value is.
++            </p>
++          </details>
++        )}
++
++        {level && level !== "Low" && (
+           <div className="mt-5 rounded-lg border border-[#E3A21A]/40 bg-[#E3A21A]/[0.08] p-3 text-[13px] text-foreground">
+             Suggested next step: {NEXT_STEP[top.disease]}
+           </div>
+@@ -118,7 +183,7 @@ export function DifferentialCard({
+           <Info className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+           <span>
+             {multi.disclaimer} Built from {multi.results.cases} published cases; tested at{" "}
+-            {Math.round(multi.results.accuracy * 100)}% correct (leave-one-out). Unticked items count as unknown.
++            {Math.round(multi.results.accuracy * 100)}% correct (leave-one-out). Only what you mark is scored; unticked items count as unknown.
+           </span>
+         </div>
+ 
+diff --git a/src/components/TbTestPicker.tsx b/src/components/TbTestPicker.tsx
+deleted file mode 100644
+index 0e14663..0000000
+--- a/src/components/TbTestPicker.tsx
++++ /dev/null
+@@ -1,37 +0,0 @@
+-"use client";
+-
+-import React from "react";
+-import { cn } from "@/lib/utils";
+-import { TbTest } from "@/lib/evaluation";
+-
+-const OPTIONS: [TbTest, string][] = [
+-  ["not_done", "Not done"],
+-  ["positive", "Positive"],
+-  ["negative", "Negative"],
+-];
+-
+-export function TbTestPicker({ value, onChange }: { value: TbTest; onChange: (v: TbTest) => void }) {
+-  return (
+-    <div className="rounded-lg border border-border bg-background/80 p-4">
+-      <span className="block text-[15px] font-semibold text-foreground">TB test (IGRA / TST)</span>
+-      <span className="block text-[12px] text-muted-foreground mb-2">Helps tell TB apart from sarcoidosis and lymphoma</span>
+-      <div className="flex flex-wrap gap-2">
+-        {OPTIONS.map(([v, label]) => (
+-          <button
+-            key={v}
+-            type="button"
+-            onClick={() => onChange(v)}
+-            className={cn(
+-              "rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors",
+-              value === v
+-                ? "border-primary bg-primary/10 text-primary"
+-                : "border-border bg-background text-foreground hover:border-primary/40"
+-            )}
+-          >
+-            {label}
+-          </button>
+-        ))}
+-      </div>
+-    </div>
+-  );
+-}
+diff --git a/src/components/TestsPicker.tsx b/src/components/TestsPicker.tsx
+new file mode 100644
+index 0000000..7f444e1
+--- /dev/null
++++ b/src/components/TestsPicker.tsx
+@@ -0,0 +1,86 @@
++"use client";
++
++import React from "react";
++import { cn } from "@/lib/utils";
++import { EVAL_TESTS, TestResults } from "@/lib/evaluation";
++
++interface TestsPickerProps {
++  value: TestResults;
++  onChange: (next: TestResults) => void;
++}
++
++// Each test/scan: tick it, then pick the result from the drop-down (and optionally type what was seen).
++// Normal / negative results are kept but give no points.
++export function TestsPicker({ value, onChange }: TestsPickerProps) {
++  const set = (key: string, v: string | undefined) => {
++    const next = { ...value };
++    if (v === undefined || v === "") delete next[key];
++    else next[key] = v;
++    onChange(next);
++  };
++
++  return (
++    <div className="grid grid-cols-1 gap-3">
++      {EVAL_TESTS.map((test) => {
++        const done = value[test.id] !== undefined || value[`done:${test.id}`] === "1";
++        const chosen = test.options.find((o) => o.id === value[test.id]);
++        return (
++          <div
++            key={test.id}
++            className={cn(
++              "rounded-lg border p-4 transition-colors",
++              done ? "border-primary/45 bg-primary/[0.03]" : "border-border bg-background/80"
++            )}
++          >
++            <label className="flex items-center gap-3 cursor-pointer select-none">
++              <input
++                type="checkbox"
++                checked={done}
++                onChange={(e) => {
++                  const next = { ...value };
++                  if (e.target.checked) next[`done:${test.id}`] = "1";
++                  else {
++                    delete next[`done:${test.id}`];
++                    delete next[test.id];
++                    delete next[`note:${test.id}`];
++                  }
++                  onChange(next);
++                }}
++                className="h-4 w-4 accent-[hsl(var(--primary))]"
++              />
++              <span className="text-[15px] font-semibold text-foreground">{test.label}</span>
++            </label>
++
++            {done && (
++              <div className="mt-3 grid grid-cols-1 gap-2.5 pl-7">
++                <select
++                  value={value[test.id] ?? ""}
++                  onChange={(e) => set(test.id, e.target.value || undefined)}
++                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
++                >
++                  <option value="">Choose the result…</option>
++                  {test.options.map((o) => (
++                    <option key={o.id} value={o.id}>
++                      {o.label}
++                    </option>
++                  ))}
++                </select>
++                <input
++                  type="text"
++                  placeholder="What was seen (optional note, not scored)"
++                  value={value[`note:${test.id}`] ?? ""}
++                  onChange={(e) => set(`note:${test.id}`, e.target.value)}
++                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
++                />
++                {chosen?.neutral && (
++                  <span className="text-[12px] text-muted-foreground">Normal result: recorded, adds no points.</span>
++                )}
++                {!chosen && <span className="text-[12px] text-[#C0504D]">Pick a result so it can be scored.</span>}
++              </div>
++            )}
++          </div>
++        );
++      })}
++    </div>
++  );
++}
+diff --git a/src/components/charts/DifferentialCharts.tsx b/src/components/charts/DifferentialCharts.tsx
+index ab0f45c..4fb65ac 100644
+--- a/src/components/charts/DifferentialCharts.tsx
++++ b/src/components/charts/DifferentialCharts.tsx
+@@ -101,7 +101,6 @@ export function ConfusionTable() {
+ 
+ export function DiseaseProfileTable() {
+   const classes = multi.classes;
+-  const pct = (v: number | null) => (v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`);
+   return (
+     <div className="overflow-x-auto rounded-xl border border-border bg-background">
+       <table className="w-full text-[14px] border-collapse">
+@@ -109,20 +108,25 @@ export function DiseaseProfileTable() {
+           <tr className="border-b border-border bg-card/70 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
+             <th className="py-3 px-4 text-left">Finding</th>
+             {classes.map((c) => (
+-              <th key={c} className="py-3 px-4 text-right">{c}</th>
++              <th key={c} className="py-3 px-4 text-right" style={{ color: COLORS[c] }}>
++                {c} points
++              </th>
+             ))}
+           </tr>
+         </thead>
+         <tbody className="divide-y divide-border">
+           {multi.features.map((f) => (
+             <tr key={f.id} className="hover:bg-card/40 transition-colors">
+-              <td className="py-2.5 px-4 font-medium text-foreground">{f.label}</td>
++              <td className="py-2.5 px-4 font-medium text-foreground">
++                {f.label}
++                <span className="ml-2 text-[11px] text-muted-foreground">{f.group}</span>
++              </td>
+               {classes.map((c) => {
+-                const n = (f.recorded as Record<string, number>)[c];
+-                const v = (f.present_pct as Record<string, number | null>)[c];
++                const v = (f.points as Record<string, number>)[c];
+                 return (
+-                  <td key={c} className="py-2.5 px-4 text-right tabular-nums text-foreground">
+-                    {n >= 5 ? pct(v) : <span className="text-muted-foreground">–</span>}
++                  <td key={c} className={`py-2.5 px-4 text-right tabular-nums ${v > 0 ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
++                    {v > 0 ? "+" : ""}
++                    {v.toFixed(1)}
+                   </td>
+                 );
+               })}
+@@ -131,7 +135,8 @@ export function DiseaseProfileTable() {
+         </tbody>
+       </table>
+       <p className="px-4 py-2.5 text-[12px] text-muted-foreground border-t border-border">
+-        – = fewer than 5 cases recorded for that disease; there the model relies on expert starting values.
++        Points each finding adds to each disease (+1 doubles the odds). Normal results add 0. Scan, biopsy, eye and
++        heart results have no case data yet, so their points are expert estimates.
+       </p>
+     </div>
+   );
+diff --git a/src/data/model_multi.json b/src/data/model_multi.json
+index 7bf270a..cc9987d 100644
+--- a/src/data/model_multi.json
++++ b/src/data/model_multi.json
+@@ -1,807 +1,2315 @@
+ {
+-  "version": "2026-12-05",
+-  "classes": [
+-    "Sarcoidosis",
+-    "Tuberculosis",
+-    "Lymphoma",
+-    "Other"
+-  ],
+-  "colors": {
+-    "Sarcoidosis": "#257de0",
+-    "Tuberculosis": "#f47230",
+-    "Lymphoma": "#00b894",
+-    "Other": "#f2a600"
+-  },
+-  "class_prior": {
+-    "Sarcoidosis": 0.25,
+-    "Tuberculosis": 0.25,
+-    "Lymphoma": 0.25,
+-    "Other": 0.25
+-  },
+-  "method": "Naive Bayes over yes/no findings with expert starting values (m-estimate, weight 10 cases); equal starting chance per disease; leave-one-out cross-validation.",
+-  "thresholds": {
+-    "ace_high": 52,
+-    "esr_high": 20,
+-    "crp_high": 10,
+-    "anemia": 12,
+-    "ldh_high": 250,
+-    "wbc_high": 11
+-  },
+-  "features": [
+-    {
+-      "id": "fever_fatigue",
+-      "label": "Fever / fatigue",
+-      "group": "General",
+-      "p": {
+-        "Sarcoidosis": 0.7544,
+-        "Tuberculosis": 0.964,
+-        "Lymphoma": 0.918,
+-        "Other": 0.853
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 27,
+-        "Tuberculosis": 48,
+-        "Lymphoma": 52,
+-        "Other": 11
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.704,
+-        "Tuberculosis": 0.979,
+-        "Lymphoma": 0.923,
+-        "Other": 0.818
+-      }
+-    },
+-    {
+-      "id": "night_sweats",
+-      "label": "Night sweats",
+-      "group": "General",
+-      "p": {
+-        "Sarcoidosis": 0.3198,
+-        "Tuberculosis": 0.7697,
+-        "Lymphoma": 0.625,
+-        "Other": 0.3671
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 24,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 49,
+-        "Other": 6
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.208,
+-        "Tuberculosis": 0.809,
+-        "Lymphoma": 0.633,
+-        "Other": 0.0
+-      }
+-    },
+-    {
+-      "id": "weight_loss",
+-      "label": "Weight loss",
+-      "group": "General",
+-      "p": {
+-        "Sarcoidosis": 0.4751,
+-        "Tuberculosis": 0.7922,
+-        "Lymphoma": 0.5859,
+-        "Other": 0.4291
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 24,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 50,
+-        "Other": 9
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.417,
+-        "Tuberculosis": 0.83,
+-        "Lymphoma": 0.58,
+-        "Other": 0.222
+-      }
+-    },
+-    {
+-      "id": "anorexia_nausea",
+-      "label": "Loss of appetite / nausea",
+-      "group": "General",
+-      "p": {
+-        "Sarcoidosis": 0.5484,
+-        "Tuberculosis": 0.5789,
+-        "Lymphoma": 0.4,
+-        "Other": 0.4667
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 21,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 0,
+-        "Other": 5
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.714,
+-        "Tuberculosis": 0.596,
+-        "Lymphoma": null,
+-        "Other": 0.8
+-      }
+-    },
+-    {
+-      "id": "dyspnea",
+-      "label": "Shortness of breath",
+-      "group": "Chest",
+-      "p": {
+-        "Sarcoidosis": 0.6067,
+-        "Tuberculosis": 0.5681,
+-        "Lymphoma": 0.2268,
+-        "Other": 0.4656
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 17,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 49,
+-        "Other": 8
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.706,
+-        "Tuberculosis": 0.596,
+-        "Lymphoma": 0.184,
+-        "Other": 0.5
+-      }
+-    },
+-    {
+-      "id": "cough",
+-      "label": "Cough",
+-      "group": "Chest",
+-      "p": {
+-        "Sarcoidosis": 0.6,
+-        "Tuberculosis": 0.8103,
+-        "Lymphoma": 0.2308,
+-        "Other": 0.2222
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 15,
+-        "Tuberculosis": 48,
+-        "Lymphoma": 3,
+-        "Other": 8
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.667,
+-        "Tuberculosis": 0.833,
+-        "Lymphoma": 0.333,
+-        "Other": 0.125
+-      }
+-    },
+-    {
+-      "id": "lymph_nodes",
+-      "label": "Enlarged lymph nodes",
+-      "group": "Lymph / organs",
+-      "p": {
+-        "Sarcoidosis": 0.4167,
+-        "Tuberculosis": 0.2727,
+-        "Lymphoma": 0.4677,
+-        "Other": 0.3125
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 14,
+-        "Tuberculosis": 1,
+-        "Lymphoma": 52,
+-        "Other": 6
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.429,
+-        "Tuberculosis": 0.0,
+-        "Lymphoma": 0.423,
+-        "Other": 0.167
+-      }
+-    },
+-    {
+-      "id": "spleen",
+-      "label": "Enlarged spleen",
+-      "group": "Lymph / organs",
+-      "p": {
+-        "Sarcoidosis": 0.1429,
+-        "Tuberculosis": 0.1,
+-        "Lymphoma": 0.322,
+-        "Other": 0.1667
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 18,
+-        "Tuberculosis": 0,
+-        "Lymphoma": 49,
+-        "Other": 2
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.167,
+-        "Tuberculosis": null,
+-        "Lymphoma": 0.327,
+-        "Other": 0.5
+-      }
+-    },
+-    {
+-      "id": "liver",
+-      "label": "Enlarged liver",
+-      "group": "Lymph / organs",
+-      "p": {
+-        "Sarcoidosis": 0.15,
+-        "Tuberculosis": 0.0909,
+-        "Lymphoma": 0.2339,
+-        "Other": 0.2333
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 20,
+-        "Tuberculosis": 1,
+-        "Lymphoma": 52,
+-        "Other": 5
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.15,
+-        "Tuberculosis": 0.0,
+-        "Lymphoma": 0.231,
+-        "Other": 0.4
+-      }
+-    },
+-    {
+-      "id": "abdominal",
+-      "label": "Abdominal / bowel symptoms",
+-      "group": "Lymph / organs",
+-      "p": {
+-        "Sarcoidosis": 0.387,
+-        "Tuberculosis": 0.1839,
+-        "Lymphoma": 0.4997,
+-        "Other": 0.2885
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 30,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 49,
+-        "Other": 9
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.4,
+-        "Tuberculosis": 0.149,
+-        "Lymphoma": 0.531,
+-        "Other": 0.222
+-      }
+-    },
+-    {
+-      "id": "joint_bone",
+-      "label": "Joint / bone pain",
+-      "group": "Other",
+-      "p": {
+-        "Sarcoidosis": 0.3684,
+-        "Tuberculosis": 0.1053,
+-        "Lymphoma": 0.1,
+-        "Other": 0.1
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 28,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 0,
+-        "Other": 5
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.393,
+-        "Tuberculosis": 0.106,
+-        "Lymphoma": null,
+-        "Other": 0.0
+-      }
+-    },
+-    {
+-      "id": "skin",
+-      "label": "Skin lesions",
+-      "group": "Other",
+-      "p": {
+-        "Sarcoidosis": 0.413,
+-        "Tuberculosis": 0.2105,
+-        "Lymphoma": 0.1818,
+-        "Other": 0.125
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 13,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 1,
+-        "Other": 6
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.538,
+-        "Tuberculosis": 0.234,
+-        "Lymphoma": 1.0,
+-        "Other": 0.167
+-      }
+-    },
+-    {
+-      "id": "neuro",
+-      "label": "Nerve / neurological symptoms",
+-      "group": "Other",
+-      "p": {
+-        "Sarcoidosis": 0.1905,
+-        "Tuberculosis": 0.1404,
+-        "Lymphoma": 0.1818,
+-        "Other": 0.1471
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 11,
+-        "Tuberculosis": 47,
+-        "Lymphoma": 1,
+-        "Other": 7
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.273,
+-        "Tuberculosis": 0.149,
+-        "Lymphoma": 1.0,
+-        "Other": 0.143
+-      }
+-    },
+-    {
+-      "id": "cxr_abnormal",
+-      "label": "Abnormal chest X-ray",
+-      "group": "Tests",
+-      "p": {
+-        "Sarcoidosis": 0.8,
+-        "Tuberculosis": 0.8298,
+-        "Lymphoma": 0.3636,
+-        "Other": 0.4615
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 5,
+-        "Tuberculosis": 37,
+-        "Lymphoma": 1,
+-        "Other": 3
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.6,
+-        "Tuberculosis": 0.838,
+-        "Lymphoma": 0.0,
+-        "Other": 0.667
+-      }
+-    },
+-    {
+-      "id": "tb_test_pos",
+-      "label": "Positive TB test (IGRA / TST)",
+-      "group": "Tests",
+-      "p": {
+-        "Sarcoidosis": 0.0417,
+-        "Tuberculosis": 0.9681,
+-        "Lymphoma": 0.1,
+-        "Other": 0.0769
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 2,
+-        "Tuberculosis": 37,
+-        "Lymphoma": 0,
+-        "Other": 3
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.0,
+-        "Tuberculosis": 1.0,
+-        "Lymphoma": null,
+-        "Other": 0.0
+-      }
+-    },
++ "version": "3.0",
++ "classes": [
++  "Sarcoidosis",
++  "Tuberculosis",
++  "Lymphoma"
++ ],
++ "colors": {
++  "Sarcoidosis": "#257de0",
++  "Tuberculosis": "#f47230",
++  "Lymphoma": "#00b894"
++ },
++ "method": "Points per finding = log2(how often the finding is seen in this disease / average of the three). Totals become percentages that add to 100. Normal or negative test results give 0 points. Lab points are scaled by how far the value is outside the normal range (1/3, 2/3, full).",
++ "symptoms": [
++  {
++   "id": "fever",
++   "label": "Fever",
++   "group": "General",
++   "points": [
++    -1.102,
++    0.694,
++    0.408
++   ]
++  },
++  {
++   "id": "fatigue",
++   "label": "Fatigue",
++   "group": "General",
++   "points": [
++    -0.211,
++    0.082,
++    0.129
++   ]
++  },
++  {
++   "id": "night_sweats",
++   "label": "Night sweats",
++   "group": "General",
++   "points": [
++    -1.209,
++    0.805,
++    0.404
++   ]
++  },
++  {
++   "id": "weight_loss",
++   "label": "Weight loss",
++   "group": "General",
++   "points": [
++    -0.554,
++    0.549,
++    0.005
++   ]
++  },
++  {
++   "id": "anorexia_nausea",
++   "label": "Loss of appetite / nausea",
++   "group": "General",
++   "points": [
++    0.235,
++    0.357,
++    -0.592
++   ]
++  },
++  {
++   "id": "itching",
++   "label": "Itching (pruritus)",
++   "group": "General",
++   "points": [
++    -1.336,
++    -1.336,
++    2.673
++   ]
++  },
++  {
++   "id": "cough",
++   "label": "Cough",
++   "group": "Chest & heart",
++   "points": [
++    0.315,
++    0.749,
++    -1.064
++   ]
++  },
++  {
++   "id": "dyspnea",
++   "label": "Shortness of breath",
++   "group": "Chest & heart",
++   "points": [
++    0.64,
++    0.475,
++    -1.115
++   ]
++  },
++  {
++   "id": "chest_pain",
++   "label": "Chest pain",
++   "group": "Chest & heart",
++   "points": [
++    0.252,
++    -0.089,
++    -0.163
++   ]
++  },
++  {
++   "id": "hemoptysis",
++   "label": "Coughing blood",
++   "group": "Chest & heart",
++   "points": [
++    -0.757,
++    1.514,
++    -0.757
++   ]
++  },
++  {
++   "id": "palpitations",
++   "label": "Palpitations / heart block",
++   "group": "Chest & heart",
++   "points": [
++    1.877,
++    -0.57,
++    -1.307
++   ]
++  },
++  {
++   "id": "lymph_nodes",
++   "label": "Enlarged lymph nodes",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    0.047,
++    -0.413,
++    0.366
++   ]
++  },
++  {
++   "id": "mass",
++   "label": "Lump / swelling / organ mass",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    -1.713,
++    -0.713,
++    2.426
++   ]
++  },
++  {
++   "id": "spleen",
++   "label": "Enlarged spleen",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    0.114,
++    -1.401,
++    1.287
++   ]
++  },
++  {
++   "id": "liver",
++   "label": "Enlarged liver",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    0.361,
++    -1.362,
++    1.001
++   ]
++  },
++  {
++   "id": "abdominal_pain",
++   "label": "Abdominal pain",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    0.136,
++    -0.96,
++    0.823
++   ]
++  },
++  {
++   "id": "diarrhea",
++   "label": "Chronic diarrhea",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    0.038,
++    -0.519,
++    0.481
++   ]
++  },
++  {
++   "id": "jaundice",
++   "label": "Jaundice",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    1.91,
++    -1.616,
++    -0.294
++   ]
++  },
++  {
++   "id": "urinary",
++   "label": "Urinary symptoms",
++   "group": "Lymph nodes & abdomen",
++   "points": [
++    -0.66,
++    1.321,
++    -0.66
++   ]
++  },
++  {
++   "id": "joint_bone",
++   "label": "Joint / bone / back pain",
++   "group": "Skin, joints & nerves",
++   "points": [
++    1.23,
++    -0.578,
++    -0.652
++   ]
++  },
++  {
++   "id": "muscle_pain",
++   "label": "Muscle pain",
++   "group": "Skin, joints & nerves",
++   "points": [
++    1.11,
++    -1.279,
++    0.169
++   ]
++  },
++  {
++   "id": "skin",
++   "label": "Skin lesions",
++   "group": "Skin, joints & nerves",
++   "points": [
++    0.719,
++    -0.254,
++    -0.465
++   ]
++  },
++  {
++   "id": "neuro",
++   "label": "Nerve symptoms / numbness / weakness",
++   "group": "Skin, joints & nerves",
++   "points": [
++    0.169,
++    -0.271,
++    0.102
++   ]
++  },
++  {
++   "id": "nose",
++   "label": "Blocked nose / sinus problems",
++   "group": "Skin, joints & nerves",
++   "points": [
++    1.038,
++    -1.68,
++    0.642
++   ]
++  },
++  {
++   "id": "mouth_ulcers",
++   "label": "Mouth ulcers",
++   "group": "Skin, joints & nerves",
++   "points": [
++    0.839,
++    0.759,
++    -1.598
++   ]
++  }
++ ],
++ "labs": [
++  {
++   "id": "ace",
++   "label": "ACE",
++   "unit": "U/L",
++   "low": 8,
++   "high": 52,
++   "abnormal": "high",
++   "points": [
++    1.62,
++    -0.518,
++    -1.102
++   ]
++  },
++  {
++   "id": "calcium",
++   "label": "Serum calcium",
++   "unit": "mg/dL",
++   "low": 8.5,
++   "high": 10.5,
++   "abnormal": "high",
++   "points": [
++    0.723,
++    -0.862,
++    0.138
++   ]
++  },
++  {
++   "id": "crp",
++   "label": "CRP",
++   "unit": "mg/L",
++   "low": 0,
++   "high": 10,
++   "abnormal": "high",
++   "points": [
++    -0.68,
++    0.375,
++    0.305
++   ]
++  },
++  {
++   "id": "esr",
++   "label": "ESR",
++   "unit": "mm/hr",
++   "low": 0,
++   "high": 20,
++   "abnormal": "high",
++   "points": [
++    -0.474,
++    0.248,
++    0.227
++   ]
++  },
++  {
++   "id": "hemoglobin",
++   "label": "Hemoglobin",
++   "unit": "g/dL",
++   "low": 12,
++   "high": 17.5,
++   "abnormal": "low",
++   "points": [
++    -1.237,
++    0.395,
++    0.842
++   ]
++  },
++  {
++   "id": "wbc",
++   "label": "WBC",
++   "unit": "x10^9/L",
++   "low": 4,
++   "high": 11,
++   "abnormal": "high",
++   "points": [
++    -0.347,
++    0.266,
++    0.081
++   ]
++  },
++  {
++   "id": "lymphocytes",
++   "label": "Lymphocyte count",
++   "unit": "x10^9/L",
++   "low": 1.0,
++   "high": 4.8,
++   "abnormal": "low",
++   "points": [
++    0.277,
++    -0.138,
++    -0.138
++   ]
++  },
++  {
++   "id": "platelets",
++   "label": "Platelets",
++   "unit": "x10^9/L",
++   "low": 150,
++   "high": 450,
++   "abnormal": "low",
++   "points": [
++    -1.09,
++    -0.09,
++    1.181
++   ]
++  },
++  {
++   "id": "ldh",
++   "label": "LDH",
++   "unit": "U/L",
++   "low": 140,
++   "high": 250,
++   "abnormal": "high",
++   "points": [
++    -0.545,
++    -0.545,
++    1.09
++   ]
++  },
++  {
++   "id": "b2m",
++   "label": "Beta-2 microglobulin",
++   "unit": "mg/L",
++   "low": 0.8,
++   "high": 2.5,
++   "abnormal": "high",
++   "points": [
++    -0.064,
++    -1.064,
++    1.128
++   ]
++  },
++  {
++   "id": "alp",
++   "label": "ALP",
++   "unit": "U/L",
++   "low": 44,
++   "high": 147,
++   "abnormal": "high",
++   "points": [
++    0.962,
++    -0.981,
++    0.019
++   ]
++  },
++  {
++   "id": "ast",
++   "label": "AST",
++   "unit": "U/L",
++   "low": 0,
++   "high": 40,
++   "abnormal": "high",
++   "points": [
++    0.767,
++    -0.591,
++    -0.176
++   ]
++  },
++  {
++   "id": "alt",
++   "label": "ALT",
++   "unit": "U/L",
++   "low": 0,
++   "high": 40,
++   "abnormal": "high",
++   "points": [
++    0.767,
++    -0.591,
++    -0.176
++   ]
++  },
++  {
++   "id": "bilirubin",
++   "label": "Total bilirubin",
++   "unit": "mg/dL",
++   "low": 0.1,
++   "high": 1.2,
++   "abnormal": "high",
++   "points": [
++    1.039,
++    -1.02,
++    -0.02
++   ]
++  }
++ ],
++ "investigations": [
++  {
++   "id": "cxr",
++   "label": "Chest X-ray",
++   "options": [
+     {
+-      "id": "ace_high",
+-      "label": "High ACE (>52 U/L)",
+-      "group": "Labs",
+-      "p": {
+-        "Sarcoidosis": 0.6,
+-        "Tuberculosis": 0.1364,
+-        "Lymphoma": 0.0909,
+-        "Other": 0.0909
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 15,
+-        "Tuberculosis": 1,
+-        "Lymphoma": 1,
+-        "Other": 1
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.6,
+-        "Tuberculosis": 0.0,
+-        "Lymphoma": 0.0,
+-        "Other": 0.0
+-      }
++     "id": "normal",
++     "label": "Normal",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
+     },
+     {
+-      "id": "esr_high",
+-      "label": "High ESR (>20 mm/h)",
+-      "group": "Labs",
+-      "p": {
+-        "Sarcoidosis": 0.5833,
+-        "Tuberculosis": 0.9623,
+-        "Lymphoma": 0.9483,
+-        "Other": 0.6429
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 2,
+-        "Tuberculosis": 43,
+-        "Lymphoma": 48,
+-        "Other": 4
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 1.0,
+-        "Tuberculosis": 1.0,
+-        "Lymphoma": 1.0,
+-        "Other": 1.0
+-      }
++     "id": "bilateral_hilar",
++     "label": "Enlarged lymph nodes on both sides of the chest (bilateral hilar)",
++     "neutral": false,
++     "points": [
++      1.558,
++      -1.071,
++      -0.486
++     ]
+     },
+     {
+-      "id": "crp_high",
+-      "label": "High CRP (>10 mg/L)",
+-      "group": "Labs",
+-      "p": {
+-        "Sarcoidosis": 0.4615,
+-        "Tuberculosis": 0.9592,
+-        "Lymphoma": 0.9138,
+-        "Other": 0.6923
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 3,
+-        "Tuberculosis": 39,
+-        "Lymphoma": 48,
+-        "Other": 3
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.667,
+-        "Tuberculosis": 1.0,
+-        "Lymphoma": 0.979,
+-        "Other": 1.0
+-      }
++     "id": "infiltrates",
++     "label": "Lung infiltrates / nodules",
++     "neutral": false,
++     "points": [
++      0.427,
++      1.19,
++      -1.617
++     ]
+     },
+     {
+-      "id": "anemia",
+-      "label": "Low hemoglobin (<12 g/dL)",
+-      "group": "Labs",
+-      "p": {
+-        "Sarcoidosis": 0.2,
+-        "Tuberculosis": 0.62,
+-        "Lymphoma": 0.8448,
+-        "Other": 0.3571
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 0,
+-        "Tuberculosis": 40,
+-        "Lymphoma": 48,
+-        "Other": 4
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": null,
+-        "Tuberculosis": 0.65,
+-        "Lymphoma": 0.917,
+-        "Other": 0.5
+-      }
++     "id": "cavitation",
++     "label": "Cavity in the lung",
++     "neutral": false,
++     "points": [
++      -1.215,
++      2.429,
++      -1.215
++     ]
+     },
+     {
+-      "id": "ldh_high",
+-      "label": "High LDH (>250 U/L)",
+-      "group": "Labs",
+-      "p": {
+-        "Sarcoidosis": 0.3,
+-        "Tuberculosis": 0.3,
+-        "Lymphoma": 0.9322,
+-        "Other": 0.3636
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 0,
+-        "Tuberculosis": 0,
+-        "Lymphoma": 49,
+-        "Other": 1
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": null,
+-        "Tuberculosis": null,
+-        "Lymphoma": 0.98,
+-        "Other": 1.0
+-      }
++     "id": "mediastinal_mass",
++     "label": "Mediastinal mass / widening",
++     "neutral": false,
++     "points": [
++      -0.959,
++      -0.681,
++      1.641
++     ]
+     },
+     {
+-      "id": "wbc_high",
+-      "label": "High WBC (>11 ×10⁹/L)",
+-      "group": "Labs",
+-      "p": {
+-        "Sarcoidosis": 0.1667,
+-        "Tuberculosis": 0.2549,
+-        "Lymphoma": 0.2241,
+-        "Other": 0.3077
+-      },
+-      "recorded": {
+-        "Sarcoidosis": 2,
+-        "Tuberculosis": 41,
+-        "Lymphoma": 48,
+-        "Other": 3
+-      },
+-      "present_pct": {
+-        "Sarcoidosis": 0.5,
+-        "Tuberculosis": 0.268,
+-        "Lymphoma": 0.229,
+-        "Other": 0.333
+-      }
++     "id": "pleural_effusion",
++     "label": "Fluid around the lung (pleural effusion)",
++     "neutral": false,
++     "points": [
++      -1.078,
++      1.2,
++      -0.122
++     ]
+     }
+-  ],
+-  "points": [
+-    {
+-      "finding": "Fever / fatigue",
+-      "Sarcoidosis": -0.5,
+-      "Tuberculosis": 0.4,
+-      "Lymphoma": 0.2,
+-      "Other": -0.1
+-    },
++   ]
++  },
++  {
++   "id": "ct",
++   "label": "CT scan (chest / abdomen)",
++   "options": [
+     {
+-      "finding": "Night sweats",
+-      "Sarcoidosis": -1.8,
+-      "Tuberculosis": 1.6,
+-      "Lymphoma": 0.7,
+-      "Other": -1.3
++     "id": "normal",
++     "label": "Normal",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
+     },
+     {
+-      "finding": "Weight loss",
+-      "Sarcoidosis": -0.7,
+-      "Tuberculosis": 1.3,
+-      "Lymphoma": 0.1,
+-      "Other": -1.1
++     "id": "hilar_nodes",
++     "label": "Symmetric hilar / mediastinal lymph nodes",
++     "neutral": false,
++     "points": [
++      1.111,
++      -0.763,
++      -0.348
++     ]
+     },
+     {
+-      "finding": "Loss of appetite / nausea",
+-      "Sarcoidosis": 0.4,
+-      "Tuberculosis": 0.6,
+-      "Lymphoma": -0.8,
+-      "Other": -0.3
++     "id": "perilymphatic",
++     "label": "Small nodules along lymph vessels (perilymphatic)",
++     "neutral": false,
++     "points": [
++      1.969,
++      -0.616,
++      -1.353
++     ]
+     },
+     {
+-      "finding": "Shortness of breath",
+-      "Sarcoidosis": 1.1,
+-      "Tuberculosis": 0.8,
+-      "Lymphoma": -2.5,
+-      "Other": -0.0
++     "id": "cavitation",
++     "label": "Cavities / tree-in-bud pattern",
++     "neutral": false,
++     "points": [
++      -1.376,
++      2.753,
++      -1.376
++     ]
+     },
+     {
+-      "finding": "Cough",
+-      "Sarcoidosis": 1.0,
+-      "Tuberculosis": 2.4,
+-      "Lymphoma": -2.5,
+-      "Other": -2.6
++     "id": "necrotic_nodes",
++     "label": "Necrotic (dead-centre) lymph nodes",
++     "neutral": false,
++     "points": [
++      -1.548,
++      1.774,
++      -0.226
++     ]
+     },
+     {
+-      "finding": "Enlarged lymph nodes",
+-      "Sarcoidosis": 0.5,
+-      "Tuberculosis": -1.1,
+-      "Lymphoma": 1.0,
+-      "Other": -0.6
++     "id": "bulky_mass",
++     "label": "Bulky lymph nodes / mass",
++     "neutral": false,
++     "points": [
++      -1.302,
++      -1.302,
++      2.605
++     ]
+     },
+     {
+-      "finding": "Enlarged spleen",
+-      "Sarcoidosis": -0.9,
+-      "Tuberculosis": -2.1,
+-      "Lymphoma": 2.5,
+-      "Other": -0.4
+-    },
++     "id": "organ_lesions",
++     "label": "Spleen or liver lesions",
++     "neutral": false,
++     "points": [
++      -1.195,
++      0.39,
++      0.805
++     ]
++    }
++   ]
++  },
++  {
++   "id": "pet",
++   "label": "PET-CT scan",
++   "options": [
+     {
+-      "finding": "Enlarged liver",
+-      "Sarcoidosis": -0.6,
+-      "Tuberculosis": -2.4,
+-      "Lymphoma": 1.1,
+-      "Other": 1.1
++     "id": "normal",
++     "label": "Normal / no active uptake",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
+     },
+     {
+-      "finding": "Abdominal / bowel symptoms",
+-      "Sarcoidosis": 0.5,
+-      "Tuberculosis": -2.2,
+-      "Lymphoma": 1.6,
+-      "Other": -0.6
++     "id": "symmetric_nodes",
++     "label": "Active symmetric chest lymph nodes",
++     "neutral": false,
++     "points": [
++      0.862,
++      -0.138,
++      -0.723
++     ]
+     },
+     {
+-      "finding": "Joint / bone pain",
+-      "Sarcoidosis": 3.7,
+-      "Tuberculosis": -1.7,
+-      "Lymphoma": -1.9,
+-      "Other": -1.9
+-    },
++     "id": "mass_multi",
++     "label": "Active mass or many body sites",
++     "neutral": false,
++     "points": [
++      -0.774,
++      0.226,
++      0.548
++     ]
++    }
++   ]
++  },
++  {
++   "id": "tb_test",
++   "label": "TB blood / skin test (IGRA / TST)",
++   "options": [
+     {
+-      "finding": "Skin lesions",
+-      "Sarcoidosis": 2.5,
+-      "Tuberculosis": -0.4,
+-      "Lymphoma": -0.9,
+-      "Other": -2.2
++     "id": "positive",
++     "label": "Positive",
++     "neutral": false,
++     "points": [
++      -1.934,
++      2.604,
++      -0.671
++     ]
+     },
+     {
+-      "finding": "Nerve / neurological symptoms",
+-      "Sarcoidosis": 0.6,
+-      "Tuberculosis": -0.6,
+-      "Lymphoma": 0.4,
+-      "Other": -0.4
+-    },
++     "id": "negative",
++     "label": "Negative",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
++    }
++   ]
++  },
++  {
++   "id": "sputum",
++   "label": "Sputum test (AFB / GeneXpert / culture)",
++   "options": [
+     {
+-      "finding": "Abnormal chest X-ray",
+-      "Sarcoidosis": 1.1,
+-      "Tuberculosis": 1.2,
+-      "Lymphoma": -1.9,
+-      "Other": -1.1
++     "id": "positive",
++     "label": "Positive for TB",
++     "neutral": false,
++     "points": [
++      -1.855,
++      3.71,
++      -1.855
++     ]
+     },
+     {
+-      "finding": "Positive TB test (IGRA / TST)",
+-      "Sarcoidosis": -6.4,
+-      "Tuberculosis": 7.5,
+-      "Lymphoma": -3.7,
+-      "Other": -4.5
+-    },
++     "id": "negative",
++     "label": "Negative",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
++    }
++   ]
++  },
++  {
++   "id": "biopsy",
++   "label": "Biopsy / histology",
++   "options": [
+     {
+-      "finding": "High ACE (>52 U/L)",
+-      "Sarcoidosis": 5.0,
+-      "Tuberculosis": -1.9,
+-      "Lymphoma": -3.2,
+-      "Other": -3.2
++     "id": "noncaseating",
++     "label": "Non-caseating granulomas",
++     "neutral": false,
++     "points": [
++      2.442,
++      -0.06,
++      -2.382
++     ]
+     },
+     {
+-      "finding": "High ESR (>20 mm/h)",
+-      "Sarcoidosis": -1.1,
+-      "Tuberculosis": 0.8,
+-      "Lymphoma": 0.8,
+-      "Other": -0.7
++     "id": "caseating",
++     "label": "Caseating (necrotising) granulomas",
++     "neutral": false,
++     "points": [
++      -1.636,
++      3.271,
++      -1.636
++     ]
+     },
+     {
+-      "finding": "High CRP (>10 mg/L)",
+-      "Sarcoidosis": -1.8,
+-      "Tuberculosis": 1.0,
+-      "Lymphoma": 0.8,
+-      "Other": -0.3
++     "id": "lymphoma_cells",
++     "label": "Lymphoma cells (incl. Reed-Sternberg cells)",
++     "neutral": false,
++     "points": [
++      -1.803,
++      -1.803,
++      3.606
++     ]
+     },
+     {
+-      "finding": "Low hemoglobin (<12 g/dL)",
+-      "Sarcoidosis": -3.2,
+-      "Tuberculosis": 0.8,
+-      "Lymphoma": 2.2,
+-      "Other": -1.3
+-    },
++     "id": "nonspecific",
++     "label": "Non-specific / inconclusive",
++     "neutral": false,
++     "points": [
++      -0.246,
++      0.754,
++      -0.509
++     ]
++    }
++   ]
++  },
++  {
++   "id": "balf",
++   "label": "Bronchoscopy fluid CD4/CD8 ratio (BALF)",
++   "options": [
+     {
+-      "finding": "High LDH (>250 U/L)",
+-      "Sarcoidosis": -1.7,
+-      "Tuberculosis": -1.7,
+-      "Lymphoma": 3.1,
+-      "Other": -1.0
++     "id": "high",
++     "label": "High (above 3.5)",
++     "neutral": false,
++     "points": [
++      1.754,
++      -0.808,
++      -0.946
++     ]
+     },
+     {
+-      "finding": "High WBC (>11 ×10⁹/L)",
+-      "Sarcoidosis": -1.3,
+-      "Tuberculosis": 0.3,
+-      "Lymphoma": -0.2,
+-      "Other": 1.0
+-    }
+-  ],
+-  "results": {
+-    "cases": 146,
+-    "accuracy": 0.767,
+-    "balanced_accuracy": 0.686,
+-    "per_disease": [
+-      {
+-        "disease": "Sarcoidosis",
+-        "cases": 35,
+-        "sensitivity": 0.4857,
+-        "specificity": 0.9459,
+-        "auc": 0.922
+-      },
+-      {
+-        "disease": "Tuberculosis",
+-        "cases": 48,
+-        "sensitivity": 0.9583,
+-        "specificity": 0.9082,
+-        "auc": 0.976
+-      },
+-      {
+-        "disease": "Lymphoma",
+-        "cases": 52,
+-        "sensitivity": 0.8462,
+-        "specificity": 0.883,
+-        "auc": 0.925
+-      },
+-      {
+-        "disease": "Other",
+-        "cases": 11,
+-        "sensitivity": 0.4545,
+-        "specificity": 0.9407,
+-        "auc": 0.814
+-      }
+-    ],
+-    "confusion": {
+-      "rows_actual": [
+-        "Sarcoidosis",
+-        "Tuberculosis",
+-        "Lymphoma",
+-        "Other"
+-      ],
+-      "cols_predicted": [
+-        "Sarcoidosis",
+-        "Tuberculosis",
+-        "Lymphoma",
+-        "Other"
+-      ],
+-      "matrix": [
+-        [
+-          17,
+-          7,
+-          4,
+-          7
+-        ],
+-        [
+-          0,
+-          46,
+-          2,
+-          0
+-        ],
+-        [
+-          5,
+-          2,
+-          44,
+-          1
+-        ],
+-        [
+-          1,
+-          0,
+-          5,
+-          5
+-        ]
+-      ]
++     "id": "normal",
++     "label": "3.5 or lower",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
+     }
++   ]
+   },
+-  "test_vectors": [
++  {
++   "id": "eye",
++   "label": "Eye exam",
++   "options": [
+     {
+-      "name": "Typical sarcoidosis",
+-      "input": {
+-        "cough": 1,
+-        "dyspnea": 1,
+-        "cxr_abnormal": 1,
+-        "ace_high": 1,
+-        "skin": 1,
+-        "tb_test_pos": 0
+-      },
+-      "expected_pct": {
+-        "Sarcoidosis": 98,
+-        "Tuberculosis": 0,
+-        "Lymphoma": 0,
+-        "Other": 1
+-      }
++     "id": "uveitis",
++     "label": "Uveitis (eye inflammation)",
++     "neutral": false,
++     "points": [
++      2.234,
++      -0.825,
++      -1.41
++     ]
+     },
+     {
+-      "name": "Typical TB",
+-      "input": {
+-        "fever_fatigue": 1,
+-        "night_sweats": 1,
+-        "weight_loss": 1,
+-        "cough": 1,
+-        "tb_test_pos": 1
+-      },
+-      "expected_pct": {
+-        "Sarcoidosis": 1,
+-        "Tuberculosis": 97,
+-        "Lymphoma": 2,
+-        "Other": 0
+-      }
+-    },
++     "id": "normal",
++     "label": "Normal",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
++    }
++   ]
++  },
++  {
++   "id": "cardiac",
++   "label": "Heart tests (ECG / echo / cardiac MRI)",
++   "options": [
+     {
+-      "name": "Typical lymphoma",
+-      "input": {
+-        "lymph_nodes": 1,
+-        "spleen": 1,
+-        "night_sweats": 1,
+-        "weight_loss": 1,
+-        "ldh_high": 1
+-      },
+-      "expected_pct": {
+-        "Sarcoidosis": 4,
+-        "Tuberculosis": 8,
+-        "Lymphoma": 83,
+-        "Other": 5
+-      }
++     "id": "abnormal",
++     "label": "Abnormal (conduction block / heart involvement)",
++     "neutral": false,
++     "points": [
++      0.723,
++      0.138,
++      -0.862
++     ]
+     },
+     {
+-      "name": "Nothing entered",
+-      "input": {},
+-      "expected_pct": {
+-        "Sarcoidosis": 25,
+-        "Tuberculosis": 25,
+-        "Lymphoma": 25,
+-        "Other": 25
+-      }
++     "id": "normal",
++     "label": "Normal",
++     "neutral": true,
++     "points": [
++      0.0,
++      0.0,
++      0.0
++     ]
+     }
++   ]
++  }
++ ],
++ "lab_severity": {
++  "high": [
++   1.5,
++   2.0
+   ],
+-  "warnings": [
+-    "Each disease's cases come mostly from its own spreadsheet; part of what separates them may be the file, not the disease.",
+-    "TB and lymphoma files have no unrecorded symptoms and the lymphoma labs are complete; values should be confirmed against the source papers.",
+-    "Some findings are recorded for only some diseases; there, rough expert starting values do the work.",
+-    "'Other' has only 11 mixed cases."
++  "low": [
++   1.15,
++   1.35
+   ],
+-  "disclaimer": "Research prototype. It ranks likely diseases among sarcoidosis, TB and lymphoma; it does not diagnose."
++  "weights": [
++   0.3333333333333333,
++   0.6666666666666666,
++   1
++  ]
++ },
++ "features": [
++  {
++   "id": "fever",
++   "label": "Fever",
++   "group": "General",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -1.102,
++    "Tuberculosis": 0.694,
++    "Lymphoma": 0.408
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 47,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": 0.894,
++    "Lymphoma": 0.776
++   }
++  },
++  {
++   "id": "fatigue",
++   "label": "Fatigue",
++   "group": "General",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -0.211,
++    "Tuberculosis": 0.082,
++    "Lymphoma": 0.129
++   },
++   "recorded": {
++    "Sarcoidosis": 27,
++    "Tuberculosis": 48,
++    "Lymphoma": 52
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.704,
++    "Tuberculosis": 0.875,
++    "Lymphoma": 0.923
++   }
++  },
++  {
++   "id": "night_sweats",
++   "label": "Night sweats",
++   "group": "General",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -1.209,
++    "Tuberculosis": 0.805,
++    "Lymphoma": 0.404
++   },
++   "recorded": {
++    "Sarcoidosis": 24,
++    "Tuberculosis": 47,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.208,
++    "Tuberculosis": 0.809,
++    "Lymphoma": 0.633
++   }
++  },
++  {
++   "id": "weight_loss",
++   "label": "Weight loss",
++   "group": "General",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -0.554,
++    "Tuberculosis": 0.549,
++    "Lymphoma": 0.005
++   },
++   "recorded": {
++    "Sarcoidosis": 24,
++    "Tuberculosis": 47,
++    "Lymphoma": 50
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.417,
++    "Tuberculosis": 0.83,
++    "Lymphoma": 0.58
++   }
++  },
++  {
++   "id": "anorexia_nausea",
++   "label": "Loss of appetite / nausea",
++   "group": "General",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.235,
++    "Tuberculosis": 0.357,
++    "Lymphoma": -0.592
++   },
++   "recorded": {
++    "Sarcoidosis": 21,
++    "Tuberculosis": 47,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.714,
++    "Tuberculosis": 0.596,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "itching",
++   "label": "Itching (pruritus)",
++   "group": "General",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -1.336,
++    "Tuberculosis": -1.336,
++    "Lymphoma": 2.673
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": 0.918
++   }
++  },
++  {
++   "id": "cough",
++   "label": "Cough",
++   "group": "Chest & heart",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.315,
++    "Tuberculosis": 0.749,
++    "Lymphoma": -1.064
++   },
++   "recorded": {
++    "Sarcoidosis": 15,
++    "Tuberculosis": 48,
++    "Lymphoma": 3
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.667,
++    "Tuberculosis": 0.833,
++    "Lymphoma": 0.333
++   }
++  },
++  {
++   "id": "dyspnea",
++   "label": "Shortness of breath",
++   "group": "Chest & heart",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.64,
++    "Tuberculosis": 0.475,
++    "Lymphoma": -1.115
++   },
++   "recorded": {
++    "Sarcoidosis": 17,
++    "Tuberculosis": 47,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.706,
++    "Tuberculosis": 0.596,
++    "Lymphoma": 0.184
++   }
++  },
++  {
++   "id": "chest_pain",
++   "label": "Chest pain",
++   "group": "Chest & heart",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.252,
++    "Tuberculosis": -0.089,
++    "Lymphoma": -0.163
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 47,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": 0.149,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "hemoptysis",
++   "label": "Coughing blood",
++   "group": "Chest & heart",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -0.757,
++    "Tuberculosis": 1.514,
++    "Lymphoma": -0.757
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 47,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": 0.085,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "palpitations",
++   "label": "Palpitations / heart block",
++   "group": "Chest & heart",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 1.877,
++    "Tuberculosis": -0.57,
++    "Lymphoma": -1.307
++   },
++   "recorded": {
++    "Sarcoidosis": 12,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.417,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "lymph_nodes",
++   "label": "Enlarged lymph nodes",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.047,
++    "Tuberculosis": -0.413,
++    "Lymphoma": 0.366
++   },
++   "recorded": {
++    "Sarcoidosis": 14,
++    "Tuberculosis": 1,
++    "Lymphoma": 52
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.429,
++    "Tuberculosis": 0.0,
++    "Lymphoma": 0.423
++   }
++  },
++  {
++   "id": "mass",
++   "label": "Lump / swelling / organ mass",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -1.713,
++    "Tuberculosis": -0.713,
++    "Lymphoma": 2.426
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": 0.959
++   }
++  },
++  {
++   "id": "spleen",
++   "label": "Enlarged spleen",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.114,
++    "Tuberculosis": -1.401,
++    "Lymphoma": 1.287
++   },
++   "recorded": {
++    "Sarcoidosis": 18,
++    "Tuberculosis": 0,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.167,
++    "Tuberculosis": null,
++    "Lymphoma": 0.327
++   }
++  },
++  {
++   "id": "liver",
++   "label": "Enlarged liver",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.361,
++    "Tuberculosis": -1.362,
++    "Lymphoma": 1.001
++   },
++   "recorded": {
++    "Sarcoidosis": 20,
++    "Tuberculosis": 1,
++    "Lymphoma": 52
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.15,
++    "Tuberculosis": 0.0,
++    "Lymphoma": 0.231
++   }
++  },
++  {
++   "id": "abdominal_pain",
++   "label": "Abdominal pain",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.136,
++    "Tuberculosis": -0.96,
++    "Lymphoma": 0.823
++   },
++   "recorded": {
++    "Sarcoidosis": 30,
++    "Tuberculosis": 47,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.367,
++    "Tuberculosis": 0.149,
++    "Lymphoma": 0.531
++   }
++  },
++  {
++   "id": "diarrhea",
++   "label": "Chronic diarrhea",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.038,
++    "Tuberculosis": -0.519,
++    "Lymphoma": 0.481
++   },
++   "recorded": {
++    "Sarcoidosis": 24,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.083,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "jaundice",
++   "label": "Jaundice",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 1.91,
++    "Tuberculosis": -1.616,
++    "Lymphoma": -0.294
++   },
++   "recorded": {
++    "Sarcoidosis": 13,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.385,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "urinary",
++   "label": "Urinary symptoms",
++   "group": "Lymph nodes & abdomen",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": -0.66,
++    "Tuberculosis": 1.321,
++    "Lymphoma": -0.66
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 47,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": 0.085,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "joint_bone",
++   "label": "Joint / bone / back pain",
++   "group": "Skin, joints & nerves",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 1.23,
++    "Tuberculosis": -0.578,
++    "Lymphoma": -0.652
++   },
++   "recorded": {
++    "Sarcoidosis": 28,
++    "Tuberculosis": 47,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.393,
++    "Tuberculosis": 0.106,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "muscle_pain",
++   "label": "Muscle pain",
++   "group": "Skin, joints & nerves",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 1.11,
++    "Tuberculosis": -1.279,
++    "Lymphoma": 0.169
++   },
++   "recorded": {
++    "Sarcoidosis": 11,
++    "Tuberculosis": 0,
++    "Lymphoma": 1
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.364,
++    "Tuberculosis": null,
++    "Lymphoma": 1.0
++   }
++  },
++  {
++   "id": "skin",
++   "label": "Skin lesions",
++   "group": "Skin, joints & nerves",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.719,
++    "Tuberculosis": -0.254,
++    "Lymphoma": -0.465
++   },
++   "recorded": {
++    "Sarcoidosis": 13,
++    "Tuberculosis": 47,
++    "Lymphoma": 1
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.538,
++    "Tuberculosis": 0.234,
++    "Lymphoma": 1.0
++   }
++  },
++  {
++   "id": "neuro",
++   "label": "Nerve symptoms / numbness / weakness",
++   "group": "Skin, joints & nerves",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.169,
++    "Tuberculosis": -0.271,
++    "Lymphoma": 0.102
++   },
++   "recorded": {
++    "Sarcoidosis": 11,
++    "Tuberculosis": 47,
++    "Lymphoma": 1
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.273,
++    "Tuberculosis": 0.149,
++    "Lymphoma": 1.0
++   }
++  },
++  {
++   "id": "nose",
++   "label": "Blocked nose / sinus problems",
++   "group": "Skin, joints & nerves",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 1.038,
++    "Tuberculosis": -1.68,
++    "Lymphoma": 0.642
++   },
++   "recorded": {
++    "Sarcoidosis": 9,
++    "Tuberculosis": 1,
++    "Lymphoma": 3
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.222,
++    "Tuberculosis": 0.0,
++    "Lymphoma": 0.333
++   }
++  },
++  {
++   "id": "mouth_ulcers",
++   "label": "Mouth ulcers",
++   "group": "Skin, joints & nerves",
++   "kind": "symptom",
++   "points": {
++    "Sarcoidosis": 0.839,
++    "Tuberculosis": 0.759,
++    "Lymphoma": -1.598
++   },
++   "recorded": {
++    "Sarcoidosis": 10,
++    "Tuberculosis": 1,
++    "Lymphoma": 3
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.2,
++    "Tuberculosis": 1.0,
++    "Lymphoma": 0.0
++   }
++  },
++  {
++   "id": "lab:ace",
++   "label": "ACE high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 1.62,
++    "Tuberculosis": -0.518,
++    "Lymphoma": -1.102
++   },
++   "recorded": {
++    "Sarcoidosis": 15,
++    "Tuberculosis": 1,
++    "Lymphoma": 1
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.6,
++    "Tuberculosis": 0.0,
++    "Lymphoma": 0.0
++   }
++  },
++  {
++   "id": "lab:calcium",
++   "label": "Serum calcium high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 0.723,
++    "Tuberculosis": -0.862,
++    "Lymphoma": 0.138
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "lab:crp",
++   "label": "CRP high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -0.68,
++    "Tuberculosis": 0.375,
++    "Lymphoma": 0.305
++   },
++   "recorded": {
++    "Sarcoidosis": 3,
++    "Tuberculosis": 39,
++    "Lymphoma": 48
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.667,
++    "Tuberculosis": 1.0,
++    "Lymphoma": 0.979
++   }
++  },
++  {
++   "id": "lab:esr",
++   "label": "ESR high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -0.474,
++    "Tuberculosis": 0.248,
++    "Lymphoma": 0.227
++   },
++   "recorded": {
++    "Sarcoidosis": 2,
++    "Tuberculosis": 43,
++    "Lymphoma": 48
++   },
++   "present_pct": {
++    "Sarcoidosis": 1.0,
++    "Tuberculosis": 1.0,
++    "Lymphoma": 1.0
++   }
++  },
++  {
++   "id": "lab:hemoglobin",
++   "label": "Hemoglobin low",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -1.237,
++    "Tuberculosis": 0.395,
++    "Lymphoma": 0.842
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 40,
++    "Lymphoma": 48
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": 0.65,
++    "Lymphoma": 0.917
++   }
++  },
++  {
++   "id": "lab:wbc",
++   "label": "WBC high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -0.347,
++    "Tuberculosis": 0.266,
++    "Lymphoma": 0.081
++   },
++   "recorded": {
++    "Sarcoidosis": 2,
++    "Tuberculosis": 41,
++    "Lymphoma": 48
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.5,
++    "Tuberculosis": 0.268,
++    "Lymphoma": 0.229
++   }
++  },
++  {
++   "id": "lab:lymphocytes",
++   "label": "Lymphocyte count low",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 0.277,
++    "Tuberculosis": -0.138,
++    "Lymphoma": -0.138
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "lab:platelets",
++   "label": "Platelets low",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -1.09,
++    "Tuberculosis": -0.09,
++    "Lymphoma": 1.181
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 48
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": 0.25
++   }
++  },
++  {
++   "id": "lab:ldh",
++   "label": "LDH high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -0.545,
++    "Tuberculosis": -0.545,
++    "Lymphoma": 1.09
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 49
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": 0.98
++   }
++  },
++  {
++   "id": "lab:b2m",
++   "label": "Beta-2 microglobulin high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": -0.064,
++    "Tuberculosis": -1.064,
++    "Lymphoma": 1.128
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 48
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": 0.979
++   }
++  },
++  {
++   "id": "lab:alp",
++   "label": "ALP high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 0.962,
++    "Tuberculosis": -0.981,
++    "Lymphoma": 0.019
++   },
++   "recorded": {
++    "Sarcoidosis": 3,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 1.0,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "lab:ast",
++   "label": "AST high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 0.767,
++    "Tuberculosis": -0.591,
++    "Lymphoma": -0.176
++   },
++   "recorded": {
++    "Sarcoidosis": 3,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 1.0,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "lab:alt",
++   "label": "ALT high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 0.767,
++    "Tuberculosis": -0.591,
++    "Lymphoma": -0.176
++   },
++   "recorded": {
++    "Sarcoidosis": 3,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 1.0,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "lab:bilirubin",
++   "label": "Total bilirubin high",
++   "group": "Labs",
++   "kind": "lab",
++   "points": {
++    "Sarcoidosis": 1.039,
++    "Tuberculosis": -1.02,
++    "Lymphoma": -0.02
++   },
++   "recorded": {
++    "Sarcoidosis": 2,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 1.0,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "cxr:bilateral_hilar",
++   "label": "Chest X-ray: Enlarged lymph nodes on both sides of the chest (bilateral hilar)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 1.558,
++    "Tuberculosis": -1.071,
++    "Lymphoma": -0.486
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "cxr:infiltrates",
++   "label": "Chest X-ray: Lung infiltrates / nodules",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 0.427,
++    "Tuberculosis": 1.19,
++    "Lymphoma": -1.617
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "cxr:cavitation",
++   "label": "Chest X-ray: Cavity in the lung",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.215,
++    "Tuberculosis": 2.429,
++    "Lymphoma": -1.215
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "cxr:mediastinal_mass",
++   "label": "Chest X-ray: Mediastinal mass / widening",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -0.959,
++    "Tuberculosis": -0.681,
++    "Lymphoma": 1.641
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "cxr:pleural_effusion",
++   "label": "Chest X-ray: Fluid around the lung (pleural effusion)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.078,
++    "Tuberculosis": 1.2,
++    "Lymphoma": -0.122
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "ct:hilar_nodes",
++   "label": "CT scan: Symmetric hilar / mediastinal lymph nodes",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 1.111,
++    "Tuberculosis": -0.763,
++    "Lymphoma": -0.348
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "ct:perilymphatic",
++   "label": "CT scan: Small nodules along lymph vessels (perilymphatic)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 1.969,
++    "Tuberculosis": -0.616,
++    "Lymphoma": -1.353
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "ct:cavitation",
++   "label": "CT scan: Cavities / tree-in-bud pattern",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.376,
++    "Tuberculosis": 2.753,
++    "Lymphoma": -1.376
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "ct:necrotic_nodes",
++   "label": "CT scan: Necrotic (dead-centre) lymph nodes",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.548,
++    "Tuberculosis": 1.774,
++    "Lymphoma": -0.226
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "ct:bulky_mass",
++   "label": "CT scan: Bulky lymph nodes / mass",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.302,
++    "Tuberculosis": -1.302,
++    "Lymphoma": 2.605
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "ct:organ_lesions",
++   "label": "CT scan: Spleen or liver lesions",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.195,
++    "Tuberculosis": 0.39,
++    "Lymphoma": 0.805
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "pet:symmetric_nodes",
++   "label": "PET-CT scan: Active symmetric chest lymph nodes",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 0.862,
++    "Tuberculosis": -0.138,
++    "Lymphoma": -0.723
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "pet:mass_multi",
++   "label": "PET-CT scan: Active mass or many body sites",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -0.774,
++    "Tuberculosis": 0.226,
++    "Lymphoma": 0.548
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "tb_test:positive",
++   "label": "TB blood / skin test: Positive",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.934,
++    "Tuberculosis": 2.604,
++    "Lymphoma": -0.671
++   },
++   "recorded": {
++    "Sarcoidosis": 2,
++    "Tuberculosis": 37,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.0,
++    "Tuberculosis": 1.0,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "sputum:positive",
++   "label": "Sputum test: Positive for TB",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.855,
++    "Tuberculosis": 3.71,
++    "Lymphoma": -1.855
++   },
++   "recorded": {
++    "Sarcoidosis": 1,
++    "Tuberculosis": 46,
++    "Lymphoma": 1
++   },
++   "present_pct": {
++    "Sarcoidosis": 0.0,
++    "Tuberculosis": 1.0,
++    "Lymphoma": 0.0
++   }
++  },
++  {
++   "id": "biopsy:noncaseating",
++   "label": "Biopsy / histology: Non-caseating granulomas",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 2.442,
++    "Tuberculosis": -0.06,
++    "Lymphoma": -2.382
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "biopsy:caseating",
++   "label": "Biopsy / histology: Caseating (necrotising) granulomas",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.636,
++    "Tuberculosis": 3.271,
++    "Lymphoma": -1.636
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "biopsy:lymphoma_cells",
++   "label": "Biopsy / histology: Lymphoma cells (incl. Reed-Sternberg cells)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -1.803,
++    "Tuberculosis": -1.803,
++    "Lymphoma": 3.606
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "biopsy:nonspecific",
++   "label": "Biopsy / histology: Non-specific / inconclusive",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": -0.246,
++    "Tuberculosis": 0.754,
++    "Lymphoma": -0.509
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "balf:high",
++   "label": "Bronchoscopy fluid CD4/CD8 ratio: High (above 3.5)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 1.754,
++    "Tuberculosis": -0.808,
++    "Lymphoma": -0.946
++   },
++   "recorded": {
++    "Sarcoidosis": 1,
++    "Tuberculosis": 0,
++    "Lymphoma": 1
++   },
++   "present_pct": {
++    "Sarcoidosis": 1.0,
++    "Tuberculosis": null,
++    "Lymphoma": 0.0
++   }
++  },
++  {
++   "id": "eye:uveitis",
++   "label": "Eye exam: Uveitis (eye inflammation)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 2.234,
++    "Tuberculosis": -0.825,
++    "Lymphoma": -1.41
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  },
++  {
++   "id": "cardiac:abnormal",
++   "label": "Heart tests: Abnormal (conduction block / heart involvement)",
++   "group": "Tests & scans",
++   "kind": "test",
++   "points": {
++    "Sarcoidosis": 0.723,
++    "Tuberculosis": 0.138,
++    "Lymphoma": -0.862
++   },
++   "recorded": {
++    "Sarcoidosis": 0,
++    "Tuberculosis": 0,
++    "Lymphoma": 0
++   },
++   "present_pct": {
++    "Sarcoidosis": null,
++    "Tuberculosis": null,
++    "Lymphoma": null
++   }
++  }
++ ],
++ "results": {
++  "cases": 135,
++  "accuracy": 0.9037,
++  "balanced_accuracy": 0.8824,
++  "without_tests_accuracy": 0.8963,
++  "symptoms_only_accuracy": 0.8815,
++  "per_disease": [
++   {
++    "disease": "Sarcoidosis",
++    "cases": 35,
++    "sensitivity": 0.6857,
++    "specificity": 0.98,
++    "auc": 0.986
++   },
++   {
++    "disease": "Tuberculosis",
++    "cases": 48,
++    "sensitivity": 1.0,
++    "specificity": 0.9425,
++    "auc": 1.0
++   },
++   {
++    "disease": "Lymphoma",
++    "cases": 52,
++    "sensitivity": 0.9615,
++    "specificity": 0.9277,
++    "auc": 0.988
++   }
++  ],
++  "confusion": {
++   "rows_actual": [
++    "Sarcoidosis",
++    "Tuberculosis",
++    "Lymphoma"
++   ],
++   "cols_predicted": [
++    "Sarcoidosis",
++    "Tuberculosis",
++    "Lymphoma"
++   ],
++   "matrix": [
++    [
++     24,
++     5,
++     6
++    ],
++    [
++     0,
++     48,
++     0
++    ],
++    [
++     2,
++     0,
++     50
++    ]
++   ]
++  }
++ },
++ "test_vectors": [
++  {
++   "case": "TB-1",
++   "symptoms": [
++    "fever",
++    "fatigue",
++    "night_sweats",
++    "weight_loss",
++    "anorexia_nausea",
++    "cough",
++    "skin"
++   ],
++   "labs": {
++    "crp": 56.0,
++    "esr": 93.0,
++    "hemoglobin": 12.8,
++    "wbc": 12.3
++   },
++   "tests": {
++    "tb_test": "positive",
++    "sputum": "positive"
++   },
++   "expected": [
++    8e-06,
++    0.999882,
++    0.00011
++   ]
++  },
++  {
++   "case": "TB-21",
++   "symptoms": [
++    "fever",
++    "fatigue",
++    "night_sweats",
++    "weight_loss",
++    "urinary"
++   ],
++   "labs": {
++    "crp": 60.0,
++    "esr": 73.0,
++    "hemoglobin": 12.8,
++    "wbc": 8.8
++   },
++   "tests": {
++    "sputum": "positive"
++   },
++   "expected": [
++    4.2e-05,
++    0.997752,
++    0.002206
++   ]
++  },
++  {
++   "case": "TB-41",
++   "symptoms": [
++    "fever",
++    "fatigue",
++    "night_sweats",
++    "weight_loss",
++    "anorexia_nausea",
++    "cough"
++   ],
++   "labs": {
++    "crp": 81.0,
++    "esr": 57.0,
++    "hemoglobin": 9.8,
++    "wbc": 13.1
++   },
++   "tests": {
++    "tb_test": "positive",
++    "sputum": "positive"
++   },
++   "expected": [
++    2e-06,
++    0.999841,
++    0.000157
++   ]
++  },
++  {
++   "case": "LY-15",
++   "symptoms": [
++    "fever",
++    "fatigue",
++    "night_sweats",
++    "weight_loss",
++    "itching",
++    "dyspnea",
++    "mass",
++    "spleen",
++    "liver",
++    "abdominal_pain"
++   ],
++   "labs": {
++    "crp": 91.0,
++    "esr": 110.0,
++    "hemoglobin": 8.1,
++    "wbc": 4.2,
++    "platelets": 95.0,
++    "ldh": 1420.0,
++    "b2m": 7.2
++   },
++   "tests": {},
++   "expected": [
++    0.0,
++    1e-05,
++    0.99999
++   ]
++  },
++  {
++   "case": "SA-7",
++   "symptoms": [
++    "fatigue",
++    "skin"
++   ],
++   "labs": {
++    "ace": 14.2,
++    "crp": 6.56,
++    "wbc": 15.0
++   },
++   "tests": {
++    "tb_test": "negative"
++   },
++   "expected": [
++    0.428424,
++    0.308094,
++    0.263482
++   ]
++  },
++  {
++   "case": "SA-45",
++   "symptoms": [
++    "fatigue",
++    "anorexia_nausea",
++    "cough",
++    "dyspnea"
++   ],
++   "labs": {},
++   "tests": {},
++   "expected": [
++    0.372042,
++    0.597719,
++    0.030239
++   ]
++  }
++ ],
++ "warnings": [
++  "The scan, biopsy, eye and heart test results have no case data yet: their points come from clinical estimates only.",
++  "Each disease comes mostly from its own file, so differences in how the files were filled in can make the test look better than real use.",
++  "The lymphoma file looks generated (no missing values, itching in 92% of cases) - please check with real cases.",
++  "For students and research only. Not for diagnosing patients."
++ ],
++ "disclaimer": "Research prototype for students. It ranks three possible diseases; it does not diagnose."
+ }
+\ No newline at end of file
+diff --git a/src/data/seed.ts b/src/data/seed.ts
+index b833e96..ab4ef48 100644
+--- a/src/data/seed.ts
++++ b/src/data/seed.ts
+@@ -45,6 +45,7 @@ export interface VisitRecord {
+   topDisease?: string;
+   probabilities?: Record<string, number>;
+   tbTest?: "positive" | "negative" | "not_done";
++  tests?: Record<string, string | undefined>;
+ }
+ 
+ export interface MedicalListItem {
+diff --git a/src/lib/db.ts b/src/lib/db.ts
+index b0a1fd4..0d62a6d 100644
+--- a/src/lib/db.ts
++++ b/src/lib/db.ts
+@@ -40,7 +40,7 @@ import {
+   type ScoringOverrideRecord,
+ } from "@/lib/scoring";
+ import model from "@/data/model.json";
+-import { evaluate, MODEL_VERSION, TbTest } from "@/lib/evaluation";
++import { evaluate, MODEL_VERSION, TestResults } from "@/lib/evaluation";
+ import publishedCasesData from "@/data/publishedCases.json";
+ 
+ export interface DatabaseState {
+@@ -93,10 +93,10 @@ function purgeLegacyBrowserStorage(): void {
+   }
+ }
+ 
+-// Visits saved before the disease model was introduced get re-evaluated on load.
++// Visits saved with an older model version get re-evaluated on load.
+ function withEvaluation(v: VisitRecord): VisitRecord {
+-  if (v.topDisease && v.probabilities) return v;
+-  const e = evaluate(v.symptoms ?? [], v.labs ?? {}, v.tbTest ?? "not_done");
++  if (v.topDisease && v.probabilities && v.modelVersion === MODEL_VERSION) return v;
++  const e = evaluate(v.symptoms ?? [], v.labs ?? {}, v.tests ?? v.tbTest);
+   return {
+     ...v,
+     total: e.findingsUsed,
+@@ -439,7 +439,7 @@ export function addClinicalVisit(
+     labs: Record<string, number | undefined>;
+     investigations: string[];
+     clinicalNotes: string;
+-    tbTest?: TbTest;
++    tests?: TestResults;
+   }
+ ): VisitRecord {
+   const verified = verifyServerAccess(user, "patient_profile");
+@@ -447,8 +447,12 @@ export function addClinicalVisit(
+     throw new ValidationError("Patient ID is required to save a clinical visit.");
+   }
+   const db = loadDb();
+-  const tbTest: TbTest = input.tbTest ?? "not_done";
+-  const evalResult = evaluate(input.symptoms, input.labs, tbTest);
++  const tests: TestResults = Object.fromEntries(
++    Object.entries(input.tests ?? {})
++      .filter(([k, v]) => v !== undefined && v !== "" && !k.startsWith("done:"))
++      .map(([k, v]) => [k, sanitizeText(String(v), 200)])
++  );
++  const evalResult = evaluate(input.symptoms, input.labs, tests);
+   const visit: VisitRecord = {
+     id: `vis-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+     patientId: input.patientId,
+@@ -465,7 +469,7 @@ export function addClinicalVisit(
+     modelVersion: MODEL_VERSION,
+     topDisease: evalResult.topDisease,
+     probabilities: evalResult.probabilities,
+-    tbTest,
++    tests,
+   };
+   db.visits = [...db.visits, visit];
+   appendAudit(
+diff --git a/src/lib/differential.test.ts b/src/lib/differential.test.ts
+index 8322cdc..e6df15b 100644
+--- a/src/lib/differential.test.ts
++++ b/src/lib/differential.test.ts
+@@ -1,36 +1,53 @@
+ import { describe, it, expect } from "vitest";
+ import multi from "@/data/model_multi.json";
+-import { differential, fromChecker } from "./differential";
++import { score } from "./differential";
++import { evaluate } from "./evaluation";
+ 
+-describe("Differential model (Sarcoidosis vs TB vs Lymphoma vs Other)", () => {
+-  it("matches the Python model's test vectors", () => {
++describe("three-disease score", () => {
++  it("matches the Python model on its test cases", () => {
+     for (const vec of multi.test_vectors) {
+-      const r = differential(vec.input as Record<string, 0 | 1>);
+-      for (const [disease, pct] of Object.entries(vec.expected_pct)) {
+-        expect(Math.round(r.probabilities[disease as keyof typeof r.probabilities] * 100), `${vec.name} – ${disease}`).toBe(pct);
+-      }
++      const r = score({ symptoms: vec.symptoms, labs: vec.labs as Record<string, number>, tests: vec.tests as Record<string, string> });
++      multi.classes.forEach((c, i) => {
++        expect(r.probabilities[c as keyof typeof r.probabilities]).toBeCloseTo(vec.expected[i], 4);
++      });
+     }
+   });
+ 
+-  it("probabilities add up to 100%", () => {
+-    const r = differential({ cough: 1, night_sweats: 1, ldh_high: 0 });
++  it("gives three percentages that add up to 100", () => {
++    const r = evaluate(["cough", "night_sweats"], { ace: 120, hemoglobin: 10 }, { cxr: "bilateral_hilar" });
+     const sum = Object.values(r.probabilities).reduce((a, b) => a + b, 0);
+-    expect(sum).toBeCloseTo(1, 6);
++    expect(Object.keys(r.probabilities)).toEqual(["Sarcoidosis", "Tuberculosis", "Lymphoma"]);
++    expect(sum).toBeCloseTo(1, 10);
+   });
+ 
+-  it("maps checker inputs: unticked symptoms are unknown, labs use thresholds", () => {
+-    const input = fromChecker(["dry_cough", "imaging_lung_nodules_infiltrates"], { ace: 110, crp: 4 }, { tbTest: "negative", hemoglobin: 10 });
+-    expect(input.cough).toBe(1);
+-    expect(input.cxr_abnormal).toBe(1);
+-    expect(input.night_sweats).toBeUndefined();
+-    expect(input.ace_high).toBe(1);
+-    expect(input.crp_high).toBe(0);
+-    expect(input.tb_test_pos).toBe(0);
+-    expect(input.anemia).toBe(1);
++  it("starts equal with nothing entered", () => {
++    const r = evaluate([], {}, {});
++    for (const p of Object.values(r.probabilities)) expect(p).toBeCloseTo(1 / 3, 10);
+   });
+ 
+-  it("a positive TB test points to tuberculosis", () => {
+-    const r = differential(fromChecker(["dry_cough", "night_sweats"], {}, { tbTest: "positive" }));
+-    expect(r.ranked[0].disease).toBe("Tuberculosis");
++  it("normal results and normal labs add no points", () => {
++    const base = evaluate(["cough"], {}, {});
++    const withNormals = evaluate(["cough"], { ace: 30, crp: 3 }, { cxr: "normal", ct: "normal", tb_test: "negative" });
++    expect(withNormals.probabilities.Sarcoidosis).toBeCloseTo(base.probabilities.Sarcoidosis, 10);
++    expect(withNormals.rows.filter((r) => Object.values(r.points).some((v) => v !== 0)).length).toBe(1);
++  });
++
++  it("test results move the score the right way", () => {
++    expect(evaluate([], {}, { biopsy: "noncaseating" }).topDisease).toBe("Sarcoidosis");
++    expect(evaluate([], {}, { biopsy: "caseating" }).topDisease).toBe("Tuberculosis");
++    expect(evaluate([], {}, { biopsy: "lymphoma_cells" }).topDisease).toBe("Lymphoma");
++    expect(evaluate([], {}, "positive").topDisease).toBe("Tuberculosis");
++  });
++
++  it("scales lab points by how abnormal the value is", () => {
++    const mild = evaluate([], { ace: 60 }, {}).rows[0];
++    const severe = evaluate([], { ace: 200 }, {}).rows[0];
++    expect(mild.weight).toBeCloseTo(1 / 3, 6);
++    expect(severe.weight).toBe(1);
++  });
++
++  it("reads old visits that used the first checker's symptom names", () => {
++    const r = evaluate(["dry_cough", "imaging_enlarged_chest_lymph_nodes"], {}, "not_done");
++    expect(r.rows.map((x) => x.key)).toEqual(["cough", "cxr:bilateral_hilar"]);
+   });
+ });
+diff --git a/src/lib/differential.ts b/src/lib/differential.ts
+index 29000ad..a25327a 100644
+--- a/src/lib/differential.ts
++++ b/src/lib/differential.ts
+@@ -1,11 +1,27 @@
+ // src/lib/differential.ts
+-// Differential model: Sarcoidosis vs Tuberculosis vs Lymphoma vs Other look-alikes.
+-// Naive Bayes over yes/no findings; values come from model_multi.json (built by the Python model).
++// Three-disease score: Sarcoidosis / Tuberculosis / Lymphoma, percentages add up to 100.
++// Every marked finding (symptom present, lab outside the normal range, test result) adds points to
++// each disease. Points come from model_multi.json (built by the Python model). Normal / negative test
++// results give 0 points. Lab points are scaled by how far the value is outside the normal range.
+ import multi from "@/data/model_multi.json";
+ 
+-export type DiseaseClass = "Sarcoidosis" | "Tuberculosis" | "Lymphoma" | "Other";
+-export type Finding = 0 | 1;
+-export type DifferentialInput = Record<string, Finding | undefined>;
++export type DiseaseClass = "Sarcoidosis" | "Tuberculosis" | "Lymphoma";
++export type TbTest = "positive" | "negative" | "not_done";
++export type TestResults = Record<string, string | undefined>;
++
++export interface ScoreInput {
++  symptoms: string[];
++  labs: Record<string, number | undefined>;
++  tests: TestResults;
++}
++
++export interface ScoreRow {
++  key: string;
++  label: string;
++  kind: "symptom" | "lab" | "test";
++  weight: number;
++  points: Record<DiseaseClass, number>;
++}
+ 
+ export interface Clue {
+   label: string;
+@@ -15,91 +31,116 @@ export interface Clue {
+ 
+ export interface DifferentialResult {
+   probabilities: Record<DiseaseClass, number>;
++  totals: Record<DiseaseClass, number>;
+   ranked: { disease: DiseaseClass; probability: number }[];
++  rows: ScoreRow[];
+   clues: Clue[];
+   findingsUsed: number;
+ }
+ 
++type Pts = Record<string, number>;
+ const CLASSES = multi.classes as DiseaseClass[];
+-type FeatureRow = { id: string; label: string; p: Record<string, number> };
+-const FEATURES = multi.features as FeatureRow[];
+-const T = multi.thresholds;
++const asPts = (arr: number[]): Pts => Object.fromEntries(CLASSES.map((c, i) => [c, arr[i]]));
+ 
+-export function differential(input: DifferentialInput): DifferentialResult {
+-  const log: Record<string, number> = {};
+-  for (const c of CLASSES) log[c] = Math.log((multi.class_prior as Record<string, number>)[c]);
+-  const clues: Clue[] = [];
+-  let used = 0;
+-
+-  for (const f of FEATURES) {
+-    const v = input[f.id];
+-    if (v !== 0 && v !== 1) continue;
+-    used++;
+-    const lp: Record<string, number> = {};
+-    for (const c of CLASSES) {
+-      const p = f.p[c];
+-      lp[c] = Math.log(v === 1 ? p : 1 - p);
+-      log[c] += lp[c];
+-    }
+-    if (v === 1) {
+-      let best = CLASSES[0];
+-      for (const c of CLASSES) if (lp[c] > lp[best]) best = c;
+-      const others = CLASSES.filter((c) => c !== best);
+-      const avgOther = others.reduce((s, c) => s + f.p[c], 0) / others.length;
+-      const strength = 2 * Math.log2(f.p[best] / avgOther);
+-      if (strength >= 1) clues.push({ label: f.label, favours: best, strength: Math.round(strength * 10) / 10 });
+-    }
+-  }
++export interface ModelSymptom { id: string; label: string; group: string; points: number[] }
++export interface ModelLab { id: string; label: string; unit: string; low: number; high: number; abnormal: string; points: number[] }
++export interface ModelOption { id: string; label: string; neutral: boolean; points: number[] }
++export interface ModelTest { id: string; label: string; options: ModelOption[] }
+ 
+-  const max = Math.max(...CLASSES.map((c) => log[c]));
+-  const ex = CLASSES.map((c) => Math.exp(log[c] - max));
+-  const sum = ex.reduce((a, b) => a + b, 0);
+-  const probabilities = Object.fromEntries(CLASSES.map((c, i) => [c, ex[i] / sum])) as Record<DiseaseClass, number>;
+-  const ranked = CLASSES.map((disease) => ({ disease, probability: probabilities[disease] })).sort(
+-    (a, b) => b.probability - a.probability
+-  );
+-  clues.sort((a, b) => b.strength - a.strength);
+-  return { probabilities, ranked, clues, findingsUsed: used };
++export const MODEL_SYMPTOMS = multi.symptoms as ModelSymptom[];
++export const MODEL_LABS = multi.labs as ModelLab[];
++export const MODEL_TESTS = multi.investigations as ModelTest[];
++const SEV = multi.lab_severity;
++
++// Older visits stored symptom ids from the first sarcoidosis checker; map them to the current ids.
++const LEGACY_SYMPTOMS: Record<string, string[]> = {
++  fever_fatigue: ["fever", "fatigue"],
++  nausea_vomiting: ["anorexia_nausea"],
++  dry_cough: ["cough"],
++  shortness_of_breath: ["dyspnea"],
++  enlarged_lymph_nodes: ["lymph_nodes"],
++  enlarged_spleen: ["spleen"],
++  enlarged_liver: ["liver"],
++  chronic_diarrhea: ["diarrhea"],
++  joint_back_pain: ["joint_bone"],
++  skin_lesions_itching: ["skin"],
++  nerve_pain_numbness: ["neuro"],
++  paralysis_weakness: ["neuro"],
++  palpitations_heart_block: ["palpitations"],
++  blocked_nose: ["nose"],
++  oral_ulcers: ["mouth_ulcers"],
++};
++const LEGACY_TESTS: Record<string, [string, string]> = {
++  imaging_enlarged_chest_lymph_nodes: ["cxr", "bilateral_hilar"],
++  imaging_lung_nodules_infiltrates: ["cxr", "infiltrates"],
++  heart_tests_abnormal_ecg_echo_mri: ["cardiac", "abnormal"],
++};
++
++export function normalizeInput(symptoms: string[], tests: TestResults): { symptoms: string[]; tests: TestResults } {
++  const out = new Set<string>();
++  const t: TestResults = { ...tests };
++  for (const s of symptoms) {
++    if (LEGACY_SYMPTOMS[s]) LEGACY_SYMPTOMS[s].forEach((x) => out.add(x));
++    else if (LEGACY_TESTS[s]) {
++      const [tid, opt] = LEGACY_TESTS[s];
++      if (!t[tid]) t[tid] = opt;
++    } else out.add(s);
++  }
++  return { symptoms: [...out], tests: t };
+ }
+ 
+-export type TbTest = "positive" | "negative" | "not_done";
++export function labWeight(lab: ModelLab, v: number): number {
++  let r: number;
++  let steps: number[];
++  if (lab.abnormal === "high") {
++    if (v <= lab.high) return 0;
++    r = v / lab.high;
++    steps = SEV.high;
++  } else {
++    if (v >= lab.low) return 0;
++    r = lab.low / Math.max(v, 1e-6);
++    steps = SEV.low;
++  }
++  if (r <= steps[0]) return SEV.weights[0];
++  if (r <= steps[1]) return SEV.weights[1];
++  return SEV.weights[2];
++}
+ 
+-// Maps the checker's inputs (sarcoidosis symptom ids + lab values) to the differential's yes/no findings.
+-// An unticked symptom means "not known", so only ticked symptoms count; a lab counts once a value is entered.
+-export function fromChecker(
+-  symptoms: string[],
+-  labs: Record<string, number | undefined>,
+-  extra: { tbTest?: TbTest; hemoglobin?: number } = {}
+-): DifferentialInput {
+-  const has = (...ids: string[]) => (ids.some((id) => symptoms.includes(id)) ? 1 : undefined);
+-  const above = (v: number | undefined, t: number): Finding | undefined => (v === undefined ? undefined : v > t ? 1 : 0);
+-  const out: DifferentialInput = {
+-    fever_fatigue: has("fever_fatigue"),
+-    night_sweats: has("night_sweats"),
+-    weight_loss: has("weight_loss"),
+-    anorexia_nausea: has("nausea_vomiting"),
+-    dyspnea: has("shortness_of_breath"),
+-    cough: has("dry_cough"),
+-    lymph_nodes: has("enlarged_lymph_nodes"),
+-    spleen: has("enlarged_spleen"),
+-    liver: has("enlarged_liver"),
+-    abdominal: has("abdominal_pain", "chronic_diarrhea"),
+-    joint_bone: has("joint_back_pain"),
+-    skin: has("skin_lesions_itching"),
+-    neuro: has("nerve_pain_numbness", "paralysis_weakness"),
+-    cxr_abnormal: has("imaging_enlarged_chest_lymph_nodes", "imaging_lung_nodules_infiltrates"),
+-    ace_high: above(labs.ace, T.ace_high),
+-    esr_high: above(labs.esr, T.esr_high),
+-    crp_high: above(labs.crp, T.crp_high),
+-    ldh_high: above(labs.ldh, T.ldh_high),
+-    wbc_high: above(labs.wbc, T.wbc_high),
+-    anemia: (() => {
+-      const hb = extra.hemoglobin ?? labs.hemoglobin;
+-      return hb === undefined ? undefined : hb < T.anemia ? 1 : 0;
+-    })(),
+-    tb_test_pos: extra.tbTest === "positive" ? 1 : extra.tbTest === "negative" ? 0 : undefined,
++export function score(input: ScoreInput): DifferentialResult {
++  const { symptoms, tests } = normalizeInput(input.symptoms, input.tests);
++  const rows: ScoreRow[] = [];
++  const add = (key: string, label: string, kind: ScoreRow["kind"], weight: number, pts: number[]) => {
++    const p = asPts(pts.map((x) => x * weight)) as Record<DiseaseClass, number>;
++    rows.push({ key, label, kind, weight, points: p });
+   };
+-  return out;
++
++  for (const s of MODEL_SYMPTOMS) if (symptoms.includes(s.id)) add(s.id, s.label, "symptom", 1, s.points);
++  for (const lab of MODEL_LABS) {
++    const v = input.labs[lab.id];
++    if (v === undefined || Number.isNaN(v)) continue;
++    const w = labWeight(lab, v);
++    if (w > 0) add(`lab:${lab.id}`, `${lab.label} ${lab.abnormal === "high" ? "high" : "low"} (${v} ${lab.unit})`, "lab", w, lab.points);
++  }
++  for (const t of MODEL_TESTS) {
++    const o = t.options.find((x) => x.id === tests[t.id]);
++    if (o) add(`${t.id}:${o.id}`, `${t.label.split(" (")[0]}: ${o.label}`, "test", 1, o.points);
++  }
++
++  const totals = Object.fromEntries(CLASSES.map((c) => [c, rows.reduce((s, r) => s + r.points[c], 0)])) as Record<DiseaseClass, number>;
++  const max = Math.max(...CLASSES.map((c) => totals[c]));
++  const ex = CLASSES.map((c) => Math.pow(2, totals[c] - max));
++  const sum = ex.reduce((a, b) => a + b, 0);
++  const probabilities = Object.fromEntries(CLASSES.map((c, i) => [c, ex[i] / sum])) as Record<DiseaseClass, number>;
++  const ranked = CLASSES.map((disease) => ({ disease, probability: probabilities[disease] })).sort((a, b) => b.probability - a.probability);
++
++  const clues: Clue[] = [];
++  for (const r of rows) {
++    let best = CLASSES[0];
++    for (const c of CLASSES) if (r.points[c] > r.points[best]) best = c;
++    if (r.points[best] >= 0.5) clues.push({ label: r.label, favours: best, strength: Math.round(r.points[best] * 10) / 10 });
++  }
++  clues.sort((a, b) => b.strength - a.strength);
++  return { probabilities, totals, ranked, rows, clues, findingsUsed: rows.length };
+ }
+ 
+ export const DIFFERENTIAL_CLASSES = CLASSES;
+diff --git a/src/lib/evaluation.ts b/src/lib/evaluation.ts
+index 831447e..d440e57 100644
+--- a/src/lib/evaluation.ts
++++ b/src/lib/evaluation.ts
+@@ -1,17 +1,20 @@
+ // src/lib/evaluation.ts
+-// The site's single evaluation: which disease could it be (Sarcoidosis / Tuberculosis / Lymphoma / Other).
+-import model from "@/data/model.json";
++// The site's single evaluation: % chance of Sarcoidosis / Tuberculosis / Lymphoma (adds up to 100).
+ import multi from "@/data/model_multi.json";
+ import {
+-  differential,
+-  fromChecker,
++  score,
+   DiseaseClass,
+   DifferentialResult,
+   TbTest,
++  TestResults,
++  MODEL_SYMPTOMS,
++  MODEL_LABS,
++  MODEL_TESTS,
++  ModelTest,
+   DIFFERENTIAL_COLORS,
+ } from "@/lib/differential";
+ 
+-export type { DiseaseClass, TbTest };
++export type { DiseaseClass, TbTest, TestResults, ModelTest };
+ export type Level = "High" | "Moderate" | "Low";
+ 
+ export interface Evaluation extends DifferentialResult {
+@@ -34,63 +37,10 @@ export interface EvalLab {
+   high: number;
+ }
+ 
+-// Checker symptom ids the model uses (same ids as stored visits).
+-const USED_SYMPTOMS = [
+-  "fever_fatigue",
+-  "night_sweats",
+-  "weight_loss",
+-  "nausea_vomiting",
+-  "dry_cough",
+-  "shortness_of_breath",
+-  "enlarged_lymph_nodes",
+-  "enlarged_spleen",
+-  "enlarged_liver",
+-  "abdominal_pain",
+-  "chronic_diarrhea",
+-  "joint_back_pain",
+-  "skin_lesions_itching",
+-  "nerve_pain_numbness",
+-  "paralysis_weakness",
+-  "imaging_enlarged_chest_lymph_nodes",
+-  "imaging_lung_nodules_infiltrates",
+-];
+-
+-const GROUP_OF: Record<string, string> = {
+-  fever_fatigue: "General",
+-  night_sweats: "General",
+-  weight_loss: "General",
+-  nausea_vomiting: "General",
+-  dry_cough: "Chest",
+-  shortness_of_breath: "Chest",
+-  enlarged_lymph_nodes: "Lymph nodes & organs",
+-  enlarged_spleen: "Lymph nodes & organs",
+-  enlarged_liver: "Lymph nodes & organs",
+-  abdominal_pain: "Lymph nodes & organs",
+-  chronic_diarrhea: "Lymph nodes & organs",
+-  joint_back_pain: "Other",
+-  skin_lesions_itching: "Other",
+-  nerve_pain_numbness: "Other",
+-  paralysis_weakness: "Other",
+-  imaging_enlarged_chest_lymph_nodes: "Imaging",
+-  imaging_lung_nodules_infiltrates: "Imaging",
+-};
+-
+-export const GROUP_ORDER = ["General", "Chest", "Lymph nodes & organs", "Other", "Imaging"];
+-
+-export const EVAL_FINDINGS: EvalFinding[] = USED_SYMPTOMS.map((id) => {
+-  const f = (model.features as { id: string; label: string }[]).find((x) => x.id === id);
+-  return { id, label: f?.label ?? id, group: GROUP_OF[id] };
+-});
+-
+-export const EVAL_LABS: EvalLab[] = [
+-  { id: "ace", label: "ACE", unit: "U/L", low: 8, high: multi.thresholds.ace_high },
+-  { id: "esr", label: "ESR", unit: "mm/hr", low: 0, high: multi.thresholds.esr_high },
+-  { id: "crp", label: "CRP", unit: "mg/L", low: 0, high: multi.thresholds.crp_high },
+-  { id: "ldh", label: "LDH", unit: "U/L", low: 140, high: multi.thresholds.ldh_high },
+-  { id: "wbc", label: "WBC", unit: "x10^3/uL", low: 4, high: multi.thresholds.wbc_high },
+-  { id: "hemoglobin", label: "Hemoglobin", unit: "g/dL", low: multi.thresholds.anemia, high: 17.5 },
+-];
+-
++export const GROUP_ORDER = ["General", "Chest & heart", "Lymph nodes & abdomen", "Skin, joints & nerves"];
++export const EVAL_FINDINGS: EvalFinding[] = MODEL_SYMPTOMS.map(({ id, label, group }) => ({ id, label, group }));
++export const EVAL_LABS: EvalLab[] = MODEL_LABS.map(({ id, label, unit, low, high }) => ({ id, label, unit, low, high }));
++export const EVAL_TESTS: ModelTest[] = MODEL_TESTS;
+ export const DISEASE_COLORS = DIFFERENTIAL_COLORS;
+ 
+ export function levelFor(p: number): Level {
+@@ -103,18 +53,25 @@ export const LEVEL_COLORS: Record<Level, string> = {
+   Low: "#2E8B57",
+ };
+ 
++// Older records stored only a TB test answer; newer ones store every test result.
++export function toTests(tests?: TestResults | TbTest | null): TestResults {
++  if (!tests) return {};
++  if (typeof tests === "string") return tests === "not_done" ? {} : { tb_test: tests };
++  return tests;
++}
++
+ export function evaluate(
+   symptoms: string[],
+   labs: Record<string, number | undefined>,
+-  tbTest: TbTest = "not_done"
++  tests?: TestResults | TbTest | null
+ ): Evaluation {
+-  const r = differential(fromChecker(symptoms, labs, { tbTest }));
++  const r = score({ symptoms, labs, tests: toTests(tests) });
+   const top = r.ranked[0];
+   return {
+     ...r,
+     topDisease: top.disease,
+     probability: top.probability,
+-    level: r.findingsUsed === 0 ? "Low" : levelFor(top.probability),
++    level: r.rows.length === 0 ? "Low" : levelFor(top.probability),
+   };
+ }
+ 
+@@ -126,7 +83,17 @@ export function labStatus(lab: EvalLab, value: number | undefined): "High" | "Lo
+ }
+ 
+ export function isAlert(e: { topDisease?: string; level: string }): boolean {
+-  return e.level === "High" && !!e.topDisease && e.topDisease !== "Other";
++  return e.level === "High" && !!e.topDisease;
++}
++
++export function describeTests(tests?: TestResults | TbTest | null): string[] {
++  const t = toTests(tests);
++  const out: string[] = [];
++  for (const test of MODEL_TESTS) {
++    const o = test.options.find((x) => x.id === t[test.id]);
++    if (o) out.push(`${test.label.split(" (")[0]}: ${o.label}${t[`note:${test.id}`] ? ` (${t[`note:${test.id}`]})` : ""}`);
++  }
++  return out;
+ }
+ 
+ export const MODEL_VERSION = `diff-${multi.version}`;
+-- 
+2.43.0
+
