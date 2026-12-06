@@ -53,8 +53,8 @@ export default function MethodPage() {
                 disease model
               </strong>{" "}
               built from published case reports to compare a patient&apos;s
-              findings with sarcoidosis, tuberculosis, lymphoma and other
-              look-alikes, and show how likely each one is.
+              findings with sarcoidosis, tuberculosis and lymphoma, and show
+              the chance of each (the three add up to 100%).
             </p>
           </div>
           {canUseQuickCalculator(user) ? (
@@ -114,7 +114,7 @@ export default function MethodPage() {
               {multi.results.per_disease.map((d, i) => (
                 <span key={d.disease}>
                   {i > 0 ? ", " : ""}
-                  <strong>{d.cases}</strong> {d.disease === "Other" ? "other" : d.disease.toLowerCase()}
+                  <strong>{d.cases}</strong> {d.disease.toLowerCase()}
                 </span>
               ))}
               ).
@@ -188,7 +188,7 @@ export default function MethodPage() {
                 How it learns
               </h2>
               <p className="text-[16px] leading-relaxed text-foreground/90">
-                For each disease (sarcoidosis, tuberculosis, lymphoma and other look-alikes) the model counts how often each finding is present in that disease&apos;s published cases. This is a Naive Bayes model. Where a disease has few records for a finding, a rough expert starting value fills the gap.
+                For each disease (sarcoidosis, tuberculosis and lymphoma) the model counts how often each symptom, abnormal lab and test result is seen in that disease&apos;s published cases, and turns it into points: a finding seen twice as often in one disease as on average gives it +1 point. This is a Naive Bayes model. Where a disease has few records for a finding (and for scan and biopsy results, which have no case data yet), a rough expert starting value fills the gap.
               </p>
             </div>
             <div className="mt-6 pt-4 border-t border-border/70 flex items-center justify-between text-[13px] text-muted-foreground">
@@ -208,12 +208,12 @@ export default function MethodPage() {
                 How it answers
               </h2>
               <p className="text-[16px] leading-relaxed text-foreground/90">
-                Every patient starts with the four groups equal at 25% each. Each finding the patient has makes the diseases where it is common more likely and the others less likely. Labs count once they are above or below their normal limit. The four percentages always add up to 100%.
+                Every patient starts with the three diseases equal at 33% each. The doctor enters everything and presses Calculate. Each finding adds its points to each disease; every extra point doubles the odds. Lab points are scaled by how far the value is outside the normal range (1/3, 2/3 or full). Normal labs and normal / negative test results add 0. The three percentages always add up to 100%.
               </p>
             </div>
             <div className="mt-6 pt-4 border-t border-border/70 flex items-center justify-between text-[13px] text-muted-foreground">
               <span>Starting chance</span>
-              <span className="font-semibold text-foreground">25% each</span>
+              <span className="font-semibold text-foreground">33% each</span>
             </div>
           </motion.section>
           <motion.section
@@ -308,8 +308,8 @@ export default function MethodPage() {
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-primary/20 text-[12px] text-muted-foreground">
-                Naive Bayes model ({multi.features.length} findings ·{" "}
-                {multi.classes.length} groups)
+                Points model ({multi.features.length} scored findings ·{" "}
+                {multi.classes.length} diseases)
               </div>
             </div>
 

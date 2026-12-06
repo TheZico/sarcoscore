@@ -101,7 +101,6 @@ export function ConfusionTable() {
 
 export function DiseaseProfileTable() {
   const classes = multi.classes;
-  const pct = (v: number | null) => (v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`);
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-background">
       <table className="w-full text-[14px] border-collapse">
@@ -109,20 +108,25 @@ export function DiseaseProfileTable() {
           <tr className="border-b border-border bg-card/70 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
             <th className="py-3 px-4 text-left">Finding</th>
             {classes.map((c) => (
-              <th key={c} className="py-3 px-4 text-right">{c}</th>
+              <th key={c} className="py-3 px-4 text-right" style={{ color: COLORS[c] }}>
+                {c} points
+              </th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
           {multi.features.map((f) => (
             <tr key={f.id} className="hover:bg-card/40 transition-colors">
-              <td className="py-2.5 px-4 font-medium text-foreground">{f.label}</td>
+              <td className="py-2.5 px-4 font-medium text-foreground">
+                {f.label}
+                <span className="ml-2 text-[11px] text-muted-foreground">{f.group}</span>
+              </td>
               {classes.map((c) => {
-                const n = (f.recorded as Record<string, number>)[c];
-                const v = (f.present_pct as Record<string, number | null>)[c];
+                const v = (f.points as Record<string, number>)[c];
                 return (
-                  <td key={c} className="py-2.5 px-4 text-right tabular-nums text-foreground">
-                    {n >= 5 ? pct(v) : <span className="text-muted-foreground">–</span>}
+                  <td key={c} className={`py-2.5 px-4 text-right tabular-nums ${v > 0 ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
+                    {v > 0 ? "+" : ""}
+                    {v.toFixed(1)}
                   </td>
                 );
               })}
@@ -131,7 +135,8 @@ export function DiseaseProfileTable() {
         </tbody>
       </table>
       <p className="px-4 py-2.5 text-[12px] text-muted-foreground border-t border-border">
-        – = fewer than 5 cases recorded for that disease; there the model relies on expert starting values.
+        Points each finding adds to each disease (+1 doubles the odds). Normal results add 0. Scan, biopsy, eye and
+        heart results have no case data yet, so their points are expert estimates.
       </p>
     </div>
   );

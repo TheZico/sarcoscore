@@ -40,7 +40,7 @@ import {
   type ScoringOverrideRecord,
 } from "@/lib/scoring";
 import model from "@/data/model.json";
-import { evaluate, MODEL_VERSION, TbTest } from "@/lib/evaluation";
+import { evaluate, MODEL_VERSION, TestResults } from "@/lib/evaluation";
 import publishedCasesData from "@/data/publishedCases.json";
 
 export interface DatabaseState {
@@ -93,10 +93,10 @@ function purgeLegacyBrowserStorage(): void {
   }
 }
 
-// Visits saved before the disease model was introduced get re-evaluated on load.
+// Visits saved with an older model version get re-evaluated on load.
 function withEvaluation(v: VisitRecord): VisitRecord {
-  if (v.topDisease && v.probabilities) return v;
-  const e = evaluate(v.symptoms ?? [], v.labs ?? {}, v.tbTest ?? "not_done");
+  if (v.topDisease && v.probabilities && v.modelVersion === MODEL_VERSION) return v;
+  const e = evaluate(v.symptoms ?? [], v.labs ?? {}, v.tests ?? v.tbTest);
   return {
     ...v,
     total: e.findingsUsed,
@@ -439,7 +439,7 @@ export function addClinicalVisit(
     labs: Record<string, number | undefined>;
     investigations: string[];
     clinicalNotes: string;
-    tbTest?: TbTest;
+    tests?: TestResults;
   }
 ): VisitRecord {
   const verified = verifyServerAccess(user, "patient_profile");
@@ -447,8 +447,12 @@ export function addClinicalVisit(
     throw new ValidationError("Patient ID is required to save a clinical visit.");
   }
   const db = loadDb();
-  const tbTest: TbTest = input.tbTest ?? "not_done";
-  const evalResult = evaluate(input.symptoms, input.labs, tbTest);
+  const tests: TestResults = Object.fromEntries(
+    Object.entries(input.tests ?? {})
+      .filter(([k, v]) => v !== undefined && v !== "" && !k.startsWith("done:"))
+      .map(([k, v]) => [k, sanitizeText(String(v), 200)])
+  );
+  const evalResult = evaluate(input.symptoms, input.labs, tests);
   const visit: VisitRecord = {
     id: `vis-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     patientId: input.patientId,
@@ -465,7 +469,7 @@ export function addClinicalVisit(
     modelVersion: MODEL_VERSION,
     topDisease: evalResult.topDisease,
     probabilities: evalResult.probabilities,
-    tbTest,
+    tests,
   };
   db.visits = [...db.visits, visit];
   appendAudit(

@@ -936,7 +936,7 @@ export default function SystemManagementPage() {
                 Active model · {MODEL_VERSION}
               </span>
               <h2 className="font-serif text-2xl font-medium text-foreground mb-2">
-                Disease model (Sarcoidosis vs TB vs Lymphoma vs Other)
+                Disease model (Sarcoidosis · TB · Lymphoma)
               </h2>
               <p className="text-[15px] text-muted-foreground mb-5 max-w-3xl">
                 Evaluations now come from the disease model trained on {multi.results.cases} published
@@ -944,7 +944,7 @@ export default function SystemManagementPage() {
                 cases to the model repository and regenerate <code>model_multi.json</code>. The old
                 sarcoidosis points and lab-range overrides no longer affect evaluations.
               </p>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
                 {multi.results.per_disease.map((d) => (
                   <div key={d.disease} className="rounded-lg border border-border bg-background p-3">
                     <span className="block text-[12px] text-muted-foreground">{d.disease}</span>

@@ -45,6 +45,7 @@ export interface VisitRecord {
   topDisease?: string;
   probabilities?: Record<string, number>;
   tbTest?: "positive" | "negative" | "not_done";
+  tests?: Record<string, string | undefined>;
 }
 
 export interface MedicalListItem {

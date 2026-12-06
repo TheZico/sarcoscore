@@ -32,14 +32,16 @@ import {
   GROUP_ORDER,
   DISEASE_COLORS,
   MODEL_VERSION,
-  TbTest,
+  TestResults,
+  Evaluation,
+  describeTests,
 } from "@/lib/evaluation";
 import multi from "@/data/model_multi.json";
 import model from "@/data/model.json";
 import { SymptomGroup } from "@/components/SymptomGroup";
 import { LabInput } from "@/components/LabInput";
 import { DifferentialCard } from "@/components/DifferentialCard";
-import { TbTestPicker } from "@/components/TbTestPicker";
+import { TestsPicker } from "@/components/TestsPicker";
 import {
   Edit3,
   Save,
@@ -154,7 +156,9 @@ function PatientProfileContent() {
     "ACE",
   ]);
   const [visitNotes, setVisitNotes] = useState("");
-  const [tbTest, setTbTest] = useState<TbTest>("not_done");
+  const [tests, setTests] = useState<TestResults>({});
+  const [visitResult, setVisitResult] = useState<Evaluation | null>(null);
+  const [visitCalcKey, setVisitCalcKey] = useState("");
 
   // Findings used by the disease model — same list as the Check page
   const symptomFeatures = EVAL_FINDINGS;
@@ -195,10 +199,19 @@ function PatientProfileContent() {
     return record;
   }, [labStrings]);
 
-  const liveEvaluation = useMemo(
-    () => evaluate(selectedSymptoms, numericLabs, tbTest),
-    [selectedSymptoms, numericLabs, tbTest]
-  );
+  const visitInputKey = JSON.stringify([selectedSymptoms, labStrings, tests]);
+  const visitStale = visitResult !== null && visitCalcKey !== visitInputKey;
+  const handleCalculateVisit = () => {
+    setVisitResult(evaluate(selectedSymptoms, numericLabs, tests));
+    setVisitCalcKey(visitInputKey);
+  };
+  const clearVisitForm = () => {
+    setSelectedSymptoms([]);
+    setLabStrings({});
+    setTests({});
+    setVisitResult(null);
+    setVisitCalcKey("");
+  };
 
   const handleSavePersonalInfo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,15 +264,14 @@ function PatientProfileContent() {
         symptoms: selectedSymptoms,
         labs: numericLabs,
         investigations: selectedInvestigations,
-        tbTest,
+        tests,
         clinicalNotes:
           visitNotes.trim() ||
           "Clinical evaluation recorded via SarcoScore checker.",
       });
       setShowAddVisit(false);
       setSelectedSymptoms([]);
-      setLabStrings({});
-      setTbTest("not_done");
+      clearVisitForm();
       setVisitNotes("");
       setSavedNotice(
         `New clinical visit saved: most likely ${savedVisit.topDisease} (${Math.round(savedVisit.probability * 100)}%).`
@@ -276,12 +288,12 @@ function PatientProfileContent() {
 
   const latestEvalBreakdown = useMemo(() => {
     if (!latestVisit) return null;
-    return evaluate(latestVisit.symptoms, latestVisit.labs, latestVisit.tbTest ?? "not_done");
+    return evaluate(latestVisit.symptoms, latestVisit.labs, latestVisit.tests ?? latestVisit.tbTest);
   }, [latestVisit]);
 
   const chartData = useMemo(() => {
     return visits.map((v, idx) => {
-      const probs = v.probabilities ?? evaluate(v.symptoms, v.labs, v.tbTest ?? "not_done").probabilities;
+      const probs = evaluate(v.symptoms, v.labs, v.tests ?? v.tbTest).probabilities;
       const row: Record<string, string | number> = { visitLabel: `Visit ${idx + 1} (${v.date.slice(0, 10)})` };
       for (const c of multi.classes) row[c] = Math.round((probs as Record<string, number>)[c] * 100);
       return row;
@@ -599,9 +611,6 @@ function PatientProfileContent() {
                         Compared with normal ranges; abnormal values feed the
                         disease model. Leave empty if not done.
                       </p>
-                      <div className="mb-3.5">
-                        <TbTestPicker value={tbTest} onChange={setTbTest} />
-                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         {labRanges.map((lab) => (
                           <LabInput
@@ -615,6 +624,25 @@ function PatientProfileContent() {
                         ))}
                       </div>
                     </div>
+
+                    <div className="rounded-xl border border-border bg-background/80 p-5">
+                      <h3 className="font-serif text-xl font-medium text-foreground mb-1">
+                        Investigations &amp; Scans (scored)
+                      </h3>
+                      <p className="text-[13px] text-muted-foreground mb-4">
+                        Tick a test, then choose its result. Normal results are recorded but add no points.
+                      </p>
+                      <TestsPicker value={tests} onChange={setTests} />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCalculateVisit}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-lg border-2 border-primary bg-background px-5 py-3 text-[15px] font-semibold text-primary hover:bg-primary/5 transition-colors"
+                    >
+                      <Activity className="h-4 w-4" />
+                      <span>Calculate score</span>
+                    </button>
 
                     {/* Ordered Investigations & Clinical Visit Notes */}
                     <div className="rounded-xl border border-border bg-background/80 p-5 space-y-4">
@@ -676,14 +704,23 @@ function PatientProfileContent() {
 
                   {/* Sticky Live Result Card */}
                   <div className="lg:col-span-5 lg:sticky lg:top-24">
-                    <DifferentialCard
-                      result={liveEvaluation}
-                      onClearAll={() => {
-                        setSelectedSymptoms([]);
-                        setLabStrings({});
-                        setTbTest("not_done");
-                      }}
-                    />
+                    {visitResult ? (
+                      <DifferentialCard result={visitResult} stale={visitStale} onClearAll={clearVisitForm} />
+                    ) : (
+                      <div className="rounded-2xl border border-dashed border-border bg-card/50 p-7 text-center">
+                        <h2 className="font-serif text-2xl font-medium text-foreground">No score yet</h2>
+                        <p className="mt-2 text-[14px] text-muted-foreground">
+                          Enter the symptoms, labs and test results, then press <strong>Calculate score</strong>.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleCalculateVisit}
+                          className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-[14px] font-semibold text-primary-foreground"
+                        >
+                          Calculate score
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.section>
@@ -840,6 +877,18 @@ function PatientProfileContent() {
 
               {/* Right 5 Cols: Latest Score Result Card */}
               <div className="lg:col-span-5">
+                {latestVisit && describeTests(latestVisit.tests ?? latestVisit.tbTest).length > 0 && (
+                  <div className="mb-4 rounded-xl border border-border bg-card p-4">
+                    <span className="block text-[12px] font-semibold uppercase tracking-[0.12em] text-muted-foreground mb-2">
+                      Test &amp; scan results (latest visit)
+                    </span>
+                    <ul className="space-y-1 text-[13px] text-foreground">
+                      {describeTests(latestVisit.tests ?? latestVisit.tbTest).map((t) => (
+                        <li key={t}>{t}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {latestVisit && latestEvalBreakdown ? (
                   <DifferentialCard
                     result={latestEvalBreakdown}

@@ -76,9 +76,10 @@ export default function HomePage() {
               Helping doctors suspect sarcoidosis earlier.
             </h1>
             <p className="mt-5 text-[17px] leading-[1.7] text-muted-foreground max-w-xl">
-              Enter a patient&apos;s symptoms, imaging findings and test
-              results to see how likely sarcoidosis is compared with its main
-              look-alikes, tuberculosis and lymphoma, with the clues behind it.
+              Enter a patient&apos;s symptoms, lab values and scan / test
+              results, press Calculate, and see the chance of sarcoidosis,
+              tuberculosis and lymphoma (adding up to 100%), with the points
+              behind it.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -270,7 +271,7 @@ export default function HomePage() {
               </div>
               <div className="mt-5 pt-3.5 border-t border-primary/20 text-[13px] font-medium text-muted-foreground">
                 Disease model ({multi.features.length} findings ·{" "}
-                {multi.results.cases} cases · {multi.classes.length} groups)
+                {multi.results.cases} cases · {multi.classes.length} diseases)
               </div>
             </div>
 
@@ -337,10 +338,6 @@ export default function HomePage() {
                 {multi.results.per_disease[0].cases} sarcoidosis,{" "}
                 {multi.results.per_disease[1].cases} tuberculosis and{" "}
                 {multi.results.per_disease[2].cases} lymphoma cases
-              </strong>{" "}
-              plus{" "}
-              <strong>
-                {multi.results.per_disease[3].cases} other look-alikes
               </strong>
               , so the model learns how each disease presents.
             </p>

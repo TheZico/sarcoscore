@@ -1,807 +1,2315 @@
 {
-  "version": "2026-12-05",
-  "classes": [
+ "version": "3.0",
+ "classes": [
+  "Sarcoidosis",
+  "Tuberculosis",
+  "Lymphoma"
+ ],
+ "colors": {
+  "Sarcoidosis": "#257de0",
+  "Tuberculosis": "#f47230",
+  "Lymphoma": "#00b894"
+ },
+ "method": "Points per finding = log2(how often the finding is seen in this disease / average of the three). Totals become percentages that add to 100. Normal or negative test results give 0 points. Lab points are scaled by how far the value is outside the normal range (1/3, 2/3, full).",
+ "symptoms": [
+  {
+   "id": "fever",
+   "label": "Fever",
+   "group": "General",
+   "points": [
+    -1.102,
+    0.694,
+    0.408
+   ]
+  },
+  {
+   "id": "fatigue",
+   "label": "Fatigue",
+   "group": "General",
+   "points": [
+    -0.211,
+    0.082,
+    0.129
+   ]
+  },
+  {
+   "id": "night_sweats",
+   "label": "Night sweats",
+   "group": "General",
+   "points": [
+    -1.209,
+    0.805,
+    0.404
+   ]
+  },
+  {
+   "id": "weight_loss",
+   "label": "Weight loss",
+   "group": "General",
+   "points": [
+    -0.554,
+    0.549,
+    0.005
+   ]
+  },
+  {
+   "id": "anorexia_nausea",
+   "label": "Loss of appetite / nausea",
+   "group": "General",
+   "points": [
+    0.235,
+    0.357,
+    -0.592
+   ]
+  },
+  {
+   "id": "itching",
+   "label": "Itching (pruritus)",
+   "group": "General",
+   "points": [
+    -1.336,
+    -1.336,
+    2.673
+   ]
+  },
+  {
+   "id": "cough",
+   "label": "Cough",
+   "group": "Chest & heart",
+   "points": [
+    0.315,
+    0.749,
+    -1.064
+   ]
+  },
+  {
+   "id": "dyspnea",
+   "label": "Shortness of breath",
+   "group": "Chest & heart",
+   "points": [
+    0.64,
+    0.475,
+    -1.115
+   ]
+  },
+  {
+   "id": "chest_pain",
+   "label": "Chest pain",
+   "group": "Chest & heart",
+   "points": [
+    0.252,
+    -0.089,
+    -0.163
+   ]
+  },
+  {
+   "id": "hemoptysis",
+   "label": "Coughing blood",
+   "group": "Chest & heart",
+   "points": [
+    -0.757,
+    1.514,
+    -0.757
+   ]
+  },
+  {
+   "id": "palpitations",
+   "label": "Palpitations / heart block",
+   "group": "Chest & heart",
+   "points": [
+    1.877,
+    -0.57,
+    -1.307
+   ]
+  },
+  {
+   "id": "lymph_nodes",
+   "label": "Enlarged lymph nodes",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    0.047,
+    -0.413,
+    0.366
+   ]
+  },
+  {
+   "id": "mass",
+   "label": "Lump / swelling / organ mass",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    -1.713,
+    -0.713,
+    2.426
+   ]
+  },
+  {
+   "id": "spleen",
+   "label": "Enlarged spleen",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    0.114,
+    -1.401,
+    1.287
+   ]
+  },
+  {
+   "id": "liver",
+   "label": "Enlarged liver",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    0.361,
+    -1.362,
+    1.001
+   ]
+  },
+  {
+   "id": "abdominal_pain",
+   "label": "Abdominal pain",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    0.136,
+    -0.96,
+    0.823
+   ]
+  },
+  {
+   "id": "diarrhea",
+   "label": "Chronic diarrhea",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    0.038,
+    -0.519,
+    0.481
+   ]
+  },
+  {
+   "id": "jaundice",
+   "label": "Jaundice",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    1.91,
+    -1.616,
+    -0.294
+   ]
+  },
+  {
+   "id": "urinary",
+   "label": "Urinary symptoms",
+   "group": "Lymph nodes & abdomen",
+   "points": [
+    -0.66,
+    1.321,
+    -0.66
+   ]
+  },
+  {
+   "id": "joint_bone",
+   "label": "Joint / bone / back pain",
+   "group": "Skin, joints & nerves",
+   "points": [
+    1.23,
+    -0.578,
+    -0.652
+   ]
+  },
+  {
+   "id": "muscle_pain",
+   "label": "Muscle pain",
+   "group": "Skin, joints & nerves",
+   "points": [
+    1.11,
+    -1.279,
+    0.169
+   ]
+  },
+  {
+   "id": "skin",
+   "label": "Skin lesions",
+   "group": "Skin, joints & nerves",
+   "points": [
+    0.719,
+    -0.254,
+    -0.465
+   ]
+  },
+  {
+   "id": "neuro",
+   "label": "Nerve symptoms / numbness / weakness",
+   "group": "Skin, joints & nerves",
+   "points": [
+    0.169,
+    -0.271,
+    0.102
+   ]
+  },
+  {
+   "id": "nose",
+   "label": "Blocked nose / sinus problems",
+   "group": "Skin, joints & nerves",
+   "points": [
+    1.038,
+    -1.68,
+    0.642
+   ]
+  },
+  {
+   "id": "mouth_ulcers",
+   "label": "Mouth ulcers",
+   "group": "Skin, joints & nerves",
+   "points": [
+    0.839,
+    0.759,
+    -1.598
+   ]
+  }
+ ],
+ "labs": [
+  {
+   "id": "ace",
+   "label": "ACE",
+   "unit": "U/L",
+   "low": 8,
+   "high": 52,
+   "abnormal": "high",
+   "points": [
+    1.62,
+    -0.518,
+    -1.102
+   ]
+  },
+  {
+   "id": "calcium",
+   "label": "Serum calcium",
+   "unit": "mg/dL",
+   "low": 8.5,
+   "high": 10.5,
+   "abnormal": "high",
+   "points": [
+    0.723,
+    -0.862,
+    0.138
+   ]
+  },
+  {
+   "id": "crp",
+   "label": "CRP",
+   "unit": "mg/L",
+   "low": 0,
+   "high": 10,
+   "abnormal": "high",
+   "points": [
+    -0.68,
+    0.375,
+    0.305
+   ]
+  },
+  {
+   "id": "esr",
+   "label": "ESR",
+   "unit": "mm/hr",
+   "low": 0,
+   "high": 20,
+   "abnormal": "high",
+   "points": [
+    -0.474,
+    0.248,
+    0.227
+   ]
+  },
+  {
+   "id": "hemoglobin",
+   "label": "Hemoglobin",
+   "unit": "g/dL",
+   "low": 12,
+   "high": 17.5,
+   "abnormal": "low",
+   "points": [
+    -1.237,
+    0.395,
+    0.842
+   ]
+  },
+  {
+   "id": "wbc",
+   "label": "WBC",
+   "unit": "x10^9/L",
+   "low": 4,
+   "high": 11,
+   "abnormal": "high",
+   "points": [
+    -0.347,
+    0.266,
+    0.081
+   ]
+  },
+  {
+   "id": "lymphocytes",
+   "label": "Lymphocyte count",
+   "unit": "x10^9/L",
+   "low": 1.0,
+   "high": 4.8,
+   "abnormal": "low",
+   "points": [
+    0.277,
+    -0.138,
+    -0.138
+   ]
+  },
+  {
+   "id": "platelets",
+   "label": "Platelets",
+   "unit": "x10^9/L",
+   "low": 150,
+   "high": 450,
+   "abnormal": "low",
+   "points": [
+    -1.09,
+    -0.09,
+    1.181
+   ]
+  },
+  {
+   "id": "ldh",
+   "label": "LDH",
+   "unit": "U/L",
+   "low": 140,
+   "high": 250,
+   "abnormal": "high",
+   "points": [
+    -0.545,
+    -0.545,
+    1.09
+   ]
+  },
+  {
+   "id": "b2m",
+   "label": "Beta-2 microglobulin",
+   "unit": "mg/L",
+   "low": 0.8,
+   "high": 2.5,
+   "abnormal": "high",
+   "points": [
+    -0.064,
+    -1.064,
+    1.128
+   ]
+  },
+  {
+   "id": "alp",
+   "label": "ALP",
+   "unit": "U/L",
+   "low": 44,
+   "high": 147,
+   "abnormal": "high",
+   "points": [
+    0.962,
+    -0.981,
+    0.019
+   ]
+  },
+  {
+   "id": "ast",
+   "label": "AST",
+   "unit": "U/L",
+   "low": 0,
+   "high": 40,
+   "abnormal": "high",
+   "points": [
+    0.767,
+    -0.591,
+    -0.176
+   ]
+  },
+  {
+   "id": "alt",
+   "label": "ALT",
+   "unit": "U/L",
+   "low": 0,
+   "high": 40,
+   "abnormal": "high",
+   "points": [
+    0.767,
+    -0.591,
+    -0.176
+   ]
+  },
+  {
+   "id": "bilirubin",
+   "label": "Total bilirubin",
+   "unit": "mg/dL",
+   "low": 0.1,
+   "high": 1.2,
+   "abnormal": "high",
+   "points": [
+    1.039,
+    -1.02,
+    -0.02
+   ]
+  }
+ ],
+ "investigations": [
+  {
+   "id": "cxr",
+   "label": "Chest X-ray",
+   "options": [
+    {
+     "id": "normal",
+     "label": "Normal",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": "bilateral_hilar",
+     "label": "Enlarged lymph nodes on both sides of the chest (bilateral hilar)",
+     "neutral": false,
+     "points": [
+      1.558,
+      -1.071,
+      -0.486
+     ]
+    },
+    {
+     "id": "infiltrates",
+     "label": "Lung infiltrates / nodules",
+     "neutral": false,
+     "points": [
+      0.427,
+      1.19,
+      -1.617
+     ]
+    },
+    {
+     "id": "cavitation",
+     "label": "Cavity in the lung",
+     "neutral": false,
+     "points": [
+      -1.215,
+      2.429,
+      -1.215
+     ]
+    },
+    {
+     "id": "mediastinal_mass",
+     "label": "Mediastinal mass / widening",
+     "neutral": false,
+     "points": [
+      -0.959,
+      -0.681,
+      1.641
+     ]
+    },
+    {
+     "id": "pleural_effusion",
+     "label": "Fluid around the lung (pleural effusion)",
+     "neutral": false,
+     "points": [
+      -1.078,
+      1.2,
+      -0.122
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ct",
+   "label": "CT scan (chest / abdomen)",
+   "options": [
+    {
+     "id": "normal",
+     "label": "Normal",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": "hilar_nodes",
+     "label": "Symmetric hilar / mediastinal lymph nodes",
+     "neutral": false,
+     "points": [
+      1.111,
+      -0.763,
+      -0.348
+     ]
+    },
+    {
+     "id": "perilymphatic",
+     "label": "Small nodules along lymph vessels (perilymphatic)",
+     "neutral": false,
+     "points": [
+      1.969,
+      -0.616,
+      -1.353
+     ]
+    },
+    {
+     "id": "cavitation",
+     "label": "Cavities / tree-in-bud pattern",
+     "neutral": false,
+     "points": [
+      -1.376,
+      2.753,
+      -1.376
+     ]
+    },
+    {
+     "id": "necrotic_nodes",
+     "label": "Necrotic (dead-centre) lymph nodes",
+     "neutral": false,
+     "points": [
+      -1.548,
+      1.774,
+      -0.226
+     ]
+    },
+    {
+     "id": "bulky_mass",
+     "label": "Bulky lymph nodes / mass",
+     "neutral": false,
+     "points": [
+      -1.302,
+      -1.302,
+      2.605
+     ]
+    },
+    {
+     "id": "organ_lesions",
+     "label": "Spleen or liver lesions",
+     "neutral": false,
+     "points": [
+      -1.195,
+      0.39,
+      0.805
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pet",
+   "label": "PET-CT scan",
+   "options": [
+    {
+     "id": "normal",
+     "label": "Normal / no active uptake",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": "symmetric_nodes",
+     "label": "Active symmetric chest lymph nodes",
+     "neutral": false,
+     "points": [
+      0.862,
+      -0.138,
+      -0.723
+     ]
+    },
+    {
+     "id": "mass_multi",
+     "label": "Active mass or many body sites",
+     "neutral": false,
+     "points": [
+      -0.774,
+      0.226,
+      0.548
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tb_test",
+   "label": "TB blood / skin test (IGRA / TST)",
+   "options": [
+    {
+     "id": "positive",
+     "label": "Positive",
+     "neutral": false,
+     "points": [
+      -1.934,
+      2.604,
+      -0.671
+     ]
+    },
+    {
+     "id": "negative",
+     "label": "Negative",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sputum",
+   "label": "Sputum test (AFB / GeneXpert / culture)",
+   "options": [
+    {
+     "id": "positive",
+     "label": "Positive for TB",
+     "neutral": false,
+     "points": [
+      -1.855,
+      3.71,
+      -1.855
+     ]
+    },
+    {
+     "id": "negative",
+     "label": "Negative",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "biopsy",
+   "label": "Biopsy / histology",
+   "options": [
+    {
+     "id": "noncaseating",
+     "label": "Non-caseating granulomas",
+     "neutral": false,
+     "points": [
+      2.442,
+      -0.06,
+      -2.382
+     ]
+    },
+    {
+     "id": "caseating",
+     "label": "Caseating (necrotising) granulomas",
+     "neutral": false,
+     "points": [
+      -1.636,
+      3.271,
+      -1.636
+     ]
+    },
+    {
+     "id": "lymphoma_cells",
+     "label": "Lymphoma cells (incl. Reed-Sternberg cells)",
+     "neutral": false,
+     "points": [
+      -1.803,
+      -1.803,
+      3.606
+     ]
+    },
+    {
+     "id": "nonspecific",
+     "label": "Non-specific / inconclusive",
+     "neutral": false,
+     "points": [
+      -0.246,
+      0.754,
+      -0.509
+     ]
+    }
+   ]
+  },
+  {
+   "id": "balf",
+   "label": "Bronchoscopy fluid CD4/CD8 ratio (BALF)",
+   "options": [
+    {
+     "id": "high",
+     "label": "High (above 3.5)",
+     "neutral": false,
+     "points": [
+      1.754,
+      -0.808,
+      -0.946
+     ]
+    },
+    {
+     "id": "normal",
+     "label": "3.5 or lower",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "eye",
+   "label": "Eye exam",
+   "options": [
+    {
+     "id": "uveitis",
+     "label": "Uveitis (eye inflammation)",
+     "neutral": false,
+     "points": [
+      2.234,
+      -0.825,
+      -1.41
+     ]
+    },
+    {
+     "id": "normal",
+     "label": "Normal",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cardiac",
+   "label": "Heart tests (ECG / echo / cardiac MRI)",
+   "options": [
+    {
+     "id": "abnormal",
+     "label": "Abnormal (conduction block / heart involvement)",
+     "neutral": false,
+     "points": [
+      0.723,
+      0.138,
+      -0.862
+     ]
+    },
+    {
+     "id": "normal",
+     "label": "Normal",
+     "neutral": true,
+     "points": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ ],
+ "lab_severity": {
+  "high": [
+   1.5,
+   2.0
+  ],
+  "low": [
+   1.15,
+   1.35
+  ],
+  "weights": [
+   0.3333333333333333,
+   0.6666666666666666,
+   1
+  ]
+ },
+ "features": [
+  {
+   "id": "fever",
+   "label": "Fever",
+   "group": "General",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -1.102,
+    "Tuberculosis": 0.694,
+    "Lymphoma": 0.408
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 47,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": 0.894,
+    "Lymphoma": 0.776
+   }
+  },
+  {
+   "id": "fatigue",
+   "label": "Fatigue",
+   "group": "General",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -0.211,
+    "Tuberculosis": 0.082,
+    "Lymphoma": 0.129
+   },
+   "recorded": {
+    "Sarcoidosis": 27,
+    "Tuberculosis": 48,
+    "Lymphoma": 52
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.704,
+    "Tuberculosis": 0.875,
+    "Lymphoma": 0.923
+   }
+  },
+  {
+   "id": "night_sweats",
+   "label": "Night sweats",
+   "group": "General",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -1.209,
+    "Tuberculosis": 0.805,
+    "Lymphoma": 0.404
+   },
+   "recorded": {
+    "Sarcoidosis": 24,
+    "Tuberculosis": 47,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.208,
+    "Tuberculosis": 0.809,
+    "Lymphoma": 0.633
+   }
+  },
+  {
+   "id": "weight_loss",
+   "label": "Weight loss",
+   "group": "General",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -0.554,
+    "Tuberculosis": 0.549,
+    "Lymphoma": 0.005
+   },
+   "recorded": {
+    "Sarcoidosis": 24,
+    "Tuberculosis": 47,
+    "Lymphoma": 50
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.417,
+    "Tuberculosis": 0.83,
+    "Lymphoma": 0.58
+   }
+  },
+  {
+   "id": "anorexia_nausea",
+   "label": "Loss of appetite / nausea",
+   "group": "General",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.235,
+    "Tuberculosis": 0.357,
+    "Lymphoma": -0.592
+   },
+   "recorded": {
+    "Sarcoidosis": 21,
+    "Tuberculosis": 47,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.714,
+    "Tuberculosis": 0.596,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "itching",
+   "label": "Itching (pruritus)",
+   "group": "General",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -1.336,
+    "Tuberculosis": -1.336,
+    "Lymphoma": 2.673
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": 0.918
+   }
+  },
+  {
+   "id": "cough",
+   "label": "Cough",
+   "group": "Chest & heart",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.315,
+    "Tuberculosis": 0.749,
+    "Lymphoma": -1.064
+   },
+   "recorded": {
+    "Sarcoidosis": 15,
+    "Tuberculosis": 48,
+    "Lymphoma": 3
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.667,
+    "Tuberculosis": 0.833,
+    "Lymphoma": 0.333
+   }
+  },
+  {
+   "id": "dyspnea",
+   "label": "Shortness of breath",
+   "group": "Chest & heart",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.64,
+    "Tuberculosis": 0.475,
+    "Lymphoma": -1.115
+   },
+   "recorded": {
+    "Sarcoidosis": 17,
+    "Tuberculosis": 47,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.706,
+    "Tuberculosis": 0.596,
+    "Lymphoma": 0.184
+   }
+  },
+  {
+   "id": "chest_pain",
+   "label": "Chest pain",
+   "group": "Chest & heart",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.252,
+    "Tuberculosis": -0.089,
+    "Lymphoma": -0.163
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 47,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": 0.149,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "hemoptysis",
+   "label": "Coughing blood",
+   "group": "Chest & heart",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -0.757,
+    "Tuberculosis": 1.514,
+    "Lymphoma": -0.757
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 47,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": 0.085,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "palpitations",
+   "label": "Palpitations / heart block",
+   "group": "Chest & heart",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 1.877,
+    "Tuberculosis": -0.57,
+    "Lymphoma": -1.307
+   },
+   "recorded": {
+    "Sarcoidosis": 12,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.417,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "lymph_nodes",
+   "label": "Enlarged lymph nodes",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.047,
+    "Tuberculosis": -0.413,
+    "Lymphoma": 0.366
+   },
+   "recorded": {
+    "Sarcoidosis": 14,
+    "Tuberculosis": 1,
+    "Lymphoma": 52
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.429,
+    "Tuberculosis": 0.0,
+    "Lymphoma": 0.423
+   }
+  },
+  {
+   "id": "mass",
+   "label": "Lump / swelling / organ mass",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -1.713,
+    "Tuberculosis": -0.713,
+    "Lymphoma": 2.426
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": 0.959
+   }
+  },
+  {
+   "id": "spleen",
+   "label": "Enlarged spleen",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.114,
+    "Tuberculosis": -1.401,
+    "Lymphoma": 1.287
+   },
+   "recorded": {
+    "Sarcoidosis": 18,
+    "Tuberculosis": 0,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.167,
+    "Tuberculosis": null,
+    "Lymphoma": 0.327
+   }
+  },
+  {
+   "id": "liver",
+   "label": "Enlarged liver",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.361,
+    "Tuberculosis": -1.362,
+    "Lymphoma": 1.001
+   },
+   "recorded": {
+    "Sarcoidosis": 20,
+    "Tuberculosis": 1,
+    "Lymphoma": 52
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.15,
+    "Tuberculosis": 0.0,
+    "Lymphoma": 0.231
+   }
+  },
+  {
+   "id": "abdominal_pain",
+   "label": "Abdominal pain",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.136,
+    "Tuberculosis": -0.96,
+    "Lymphoma": 0.823
+   },
+   "recorded": {
+    "Sarcoidosis": 30,
+    "Tuberculosis": 47,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.367,
+    "Tuberculosis": 0.149,
+    "Lymphoma": 0.531
+   }
+  },
+  {
+   "id": "diarrhea",
+   "label": "Chronic diarrhea",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.038,
+    "Tuberculosis": -0.519,
+    "Lymphoma": 0.481
+   },
+   "recorded": {
+    "Sarcoidosis": 24,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.083,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "jaundice",
+   "label": "Jaundice",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 1.91,
+    "Tuberculosis": -1.616,
+    "Lymphoma": -0.294
+   },
+   "recorded": {
+    "Sarcoidosis": 13,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.385,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "urinary",
+   "label": "Urinary symptoms",
+   "group": "Lymph nodes & abdomen",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": -0.66,
+    "Tuberculosis": 1.321,
+    "Lymphoma": -0.66
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 47,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": 0.085,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "joint_bone",
+   "label": "Joint / bone / back pain",
+   "group": "Skin, joints & nerves",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 1.23,
+    "Tuberculosis": -0.578,
+    "Lymphoma": -0.652
+   },
+   "recorded": {
+    "Sarcoidosis": 28,
+    "Tuberculosis": 47,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.393,
+    "Tuberculosis": 0.106,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "muscle_pain",
+   "label": "Muscle pain",
+   "group": "Skin, joints & nerves",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 1.11,
+    "Tuberculosis": -1.279,
+    "Lymphoma": 0.169
+   },
+   "recorded": {
+    "Sarcoidosis": 11,
+    "Tuberculosis": 0,
+    "Lymphoma": 1
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.364,
+    "Tuberculosis": null,
+    "Lymphoma": 1.0
+   }
+  },
+  {
+   "id": "skin",
+   "label": "Skin lesions",
+   "group": "Skin, joints & nerves",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.719,
+    "Tuberculosis": -0.254,
+    "Lymphoma": -0.465
+   },
+   "recorded": {
+    "Sarcoidosis": 13,
+    "Tuberculosis": 47,
+    "Lymphoma": 1
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.538,
+    "Tuberculosis": 0.234,
+    "Lymphoma": 1.0
+   }
+  },
+  {
+   "id": "neuro",
+   "label": "Nerve symptoms / numbness / weakness",
+   "group": "Skin, joints & nerves",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.169,
+    "Tuberculosis": -0.271,
+    "Lymphoma": 0.102
+   },
+   "recorded": {
+    "Sarcoidosis": 11,
+    "Tuberculosis": 47,
+    "Lymphoma": 1
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.273,
+    "Tuberculosis": 0.149,
+    "Lymphoma": 1.0
+   }
+  },
+  {
+   "id": "nose",
+   "label": "Blocked nose / sinus problems",
+   "group": "Skin, joints & nerves",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 1.038,
+    "Tuberculosis": -1.68,
+    "Lymphoma": 0.642
+   },
+   "recorded": {
+    "Sarcoidosis": 9,
+    "Tuberculosis": 1,
+    "Lymphoma": 3
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.222,
+    "Tuberculosis": 0.0,
+    "Lymphoma": 0.333
+   }
+  },
+  {
+   "id": "mouth_ulcers",
+   "label": "Mouth ulcers",
+   "group": "Skin, joints & nerves",
+   "kind": "symptom",
+   "points": {
+    "Sarcoidosis": 0.839,
+    "Tuberculosis": 0.759,
+    "Lymphoma": -1.598
+   },
+   "recorded": {
+    "Sarcoidosis": 10,
+    "Tuberculosis": 1,
+    "Lymphoma": 3
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.2,
+    "Tuberculosis": 1.0,
+    "Lymphoma": 0.0
+   }
+  },
+  {
+   "id": "lab:ace",
+   "label": "ACE high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 1.62,
+    "Tuberculosis": -0.518,
+    "Lymphoma": -1.102
+   },
+   "recorded": {
+    "Sarcoidosis": 15,
+    "Tuberculosis": 1,
+    "Lymphoma": 1
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.6,
+    "Tuberculosis": 0.0,
+    "Lymphoma": 0.0
+   }
+  },
+  {
+   "id": "lab:calcium",
+   "label": "Serum calcium high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 0.723,
+    "Tuberculosis": -0.862,
+    "Lymphoma": 0.138
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "lab:crp",
+   "label": "CRP high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -0.68,
+    "Tuberculosis": 0.375,
+    "Lymphoma": 0.305
+   },
+   "recorded": {
+    "Sarcoidosis": 3,
+    "Tuberculosis": 39,
+    "Lymphoma": 48
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.667,
+    "Tuberculosis": 1.0,
+    "Lymphoma": 0.979
+   }
+  },
+  {
+   "id": "lab:esr",
+   "label": "ESR high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -0.474,
+    "Tuberculosis": 0.248,
+    "Lymphoma": 0.227
+   },
+   "recorded": {
+    "Sarcoidosis": 2,
+    "Tuberculosis": 43,
+    "Lymphoma": 48
+   },
+   "present_pct": {
+    "Sarcoidosis": 1.0,
+    "Tuberculosis": 1.0,
+    "Lymphoma": 1.0
+   }
+  },
+  {
+   "id": "lab:hemoglobin",
+   "label": "Hemoglobin low",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -1.237,
+    "Tuberculosis": 0.395,
+    "Lymphoma": 0.842
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 40,
+    "Lymphoma": 48
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": 0.65,
+    "Lymphoma": 0.917
+   }
+  },
+  {
+   "id": "lab:wbc",
+   "label": "WBC high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -0.347,
+    "Tuberculosis": 0.266,
+    "Lymphoma": 0.081
+   },
+   "recorded": {
+    "Sarcoidosis": 2,
+    "Tuberculosis": 41,
+    "Lymphoma": 48
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.5,
+    "Tuberculosis": 0.268,
+    "Lymphoma": 0.229
+   }
+  },
+  {
+   "id": "lab:lymphocytes",
+   "label": "Lymphocyte count low",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 0.277,
+    "Tuberculosis": -0.138,
+    "Lymphoma": -0.138
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "lab:platelets",
+   "label": "Platelets low",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -1.09,
+    "Tuberculosis": -0.09,
+    "Lymphoma": 1.181
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 48
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": 0.25
+   }
+  },
+  {
+   "id": "lab:ldh",
+   "label": "LDH high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -0.545,
+    "Tuberculosis": -0.545,
+    "Lymphoma": 1.09
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 49
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": 0.98
+   }
+  },
+  {
+   "id": "lab:b2m",
+   "label": "Beta-2 microglobulin high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": -0.064,
+    "Tuberculosis": -1.064,
+    "Lymphoma": 1.128
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 48
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": 0.979
+   }
+  },
+  {
+   "id": "lab:alp",
+   "label": "ALP high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 0.962,
+    "Tuberculosis": -0.981,
+    "Lymphoma": 0.019
+   },
+   "recorded": {
+    "Sarcoidosis": 3,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 1.0,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "lab:ast",
+   "label": "AST high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 0.767,
+    "Tuberculosis": -0.591,
+    "Lymphoma": -0.176
+   },
+   "recorded": {
+    "Sarcoidosis": 3,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 1.0,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "lab:alt",
+   "label": "ALT high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 0.767,
+    "Tuberculosis": -0.591,
+    "Lymphoma": -0.176
+   },
+   "recorded": {
+    "Sarcoidosis": 3,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 1.0,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "lab:bilirubin",
+   "label": "Total bilirubin high",
+   "group": "Labs",
+   "kind": "lab",
+   "points": {
+    "Sarcoidosis": 1.039,
+    "Tuberculosis": -1.02,
+    "Lymphoma": -0.02
+   },
+   "recorded": {
+    "Sarcoidosis": 2,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 1.0,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "cxr:bilateral_hilar",
+   "label": "Chest X-ray: Enlarged lymph nodes on both sides of the chest (bilateral hilar)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 1.558,
+    "Tuberculosis": -1.071,
+    "Lymphoma": -0.486
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "cxr:infiltrates",
+   "label": "Chest X-ray: Lung infiltrates / nodules",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 0.427,
+    "Tuberculosis": 1.19,
+    "Lymphoma": -1.617
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "cxr:cavitation",
+   "label": "Chest X-ray: Cavity in the lung",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.215,
+    "Tuberculosis": 2.429,
+    "Lymphoma": -1.215
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "cxr:mediastinal_mass",
+   "label": "Chest X-ray: Mediastinal mass / widening",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -0.959,
+    "Tuberculosis": -0.681,
+    "Lymphoma": 1.641
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "cxr:pleural_effusion",
+   "label": "Chest X-ray: Fluid around the lung (pleural effusion)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.078,
+    "Tuberculosis": 1.2,
+    "Lymphoma": -0.122
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "ct:hilar_nodes",
+   "label": "CT scan: Symmetric hilar / mediastinal lymph nodes",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 1.111,
+    "Tuberculosis": -0.763,
+    "Lymphoma": -0.348
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "ct:perilymphatic",
+   "label": "CT scan: Small nodules along lymph vessels (perilymphatic)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 1.969,
+    "Tuberculosis": -0.616,
+    "Lymphoma": -1.353
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "ct:cavitation",
+   "label": "CT scan: Cavities / tree-in-bud pattern",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.376,
+    "Tuberculosis": 2.753,
+    "Lymphoma": -1.376
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "ct:necrotic_nodes",
+   "label": "CT scan: Necrotic (dead-centre) lymph nodes",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.548,
+    "Tuberculosis": 1.774,
+    "Lymphoma": -0.226
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "ct:bulky_mass",
+   "label": "CT scan: Bulky lymph nodes / mass",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.302,
+    "Tuberculosis": -1.302,
+    "Lymphoma": 2.605
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "ct:organ_lesions",
+   "label": "CT scan: Spleen or liver lesions",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.195,
+    "Tuberculosis": 0.39,
+    "Lymphoma": 0.805
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "pet:symmetric_nodes",
+   "label": "PET-CT scan: Active symmetric chest lymph nodes",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 0.862,
+    "Tuberculosis": -0.138,
+    "Lymphoma": -0.723
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "pet:mass_multi",
+   "label": "PET-CT scan: Active mass or many body sites",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -0.774,
+    "Tuberculosis": 0.226,
+    "Lymphoma": 0.548
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "tb_test:positive",
+   "label": "TB blood / skin test: Positive",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.934,
+    "Tuberculosis": 2.604,
+    "Lymphoma": -0.671
+   },
+   "recorded": {
+    "Sarcoidosis": 2,
+    "Tuberculosis": 37,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.0,
+    "Tuberculosis": 1.0,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "sputum:positive",
+   "label": "Sputum test: Positive for TB",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.855,
+    "Tuberculosis": 3.71,
+    "Lymphoma": -1.855
+   },
+   "recorded": {
+    "Sarcoidosis": 1,
+    "Tuberculosis": 46,
+    "Lymphoma": 1
+   },
+   "present_pct": {
+    "Sarcoidosis": 0.0,
+    "Tuberculosis": 1.0,
+    "Lymphoma": 0.0
+   }
+  },
+  {
+   "id": "biopsy:noncaseating",
+   "label": "Biopsy / histology: Non-caseating granulomas",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 2.442,
+    "Tuberculosis": -0.06,
+    "Lymphoma": -2.382
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "biopsy:caseating",
+   "label": "Biopsy / histology: Caseating (necrotising) granulomas",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.636,
+    "Tuberculosis": 3.271,
+    "Lymphoma": -1.636
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "biopsy:lymphoma_cells",
+   "label": "Biopsy / histology: Lymphoma cells (incl. Reed-Sternberg cells)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -1.803,
+    "Tuberculosis": -1.803,
+    "Lymphoma": 3.606
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "biopsy:nonspecific",
+   "label": "Biopsy / histology: Non-specific / inconclusive",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": -0.246,
+    "Tuberculosis": 0.754,
+    "Lymphoma": -0.509
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "balf:high",
+   "label": "Bronchoscopy fluid CD4/CD8 ratio: High (above 3.5)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 1.754,
+    "Tuberculosis": -0.808,
+    "Lymphoma": -0.946
+   },
+   "recorded": {
+    "Sarcoidosis": 1,
+    "Tuberculosis": 0,
+    "Lymphoma": 1
+   },
+   "present_pct": {
+    "Sarcoidosis": 1.0,
+    "Tuberculosis": null,
+    "Lymphoma": 0.0
+   }
+  },
+  {
+   "id": "eye:uveitis",
+   "label": "Eye exam: Uveitis (eye inflammation)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 2.234,
+    "Tuberculosis": -0.825,
+    "Lymphoma": -1.41
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  },
+  {
+   "id": "cardiac:abnormal",
+   "label": "Heart tests: Abnormal (conduction block / heart involvement)",
+   "group": "Tests & scans",
+   "kind": "test",
+   "points": {
+    "Sarcoidosis": 0.723,
+    "Tuberculosis": 0.138,
+    "Lymphoma": -0.862
+   },
+   "recorded": {
+    "Sarcoidosis": 0,
+    "Tuberculosis": 0,
+    "Lymphoma": 0
+   },
+   "present_pct": {
+    "Sarcoidosis": null,
+    "Tuberculosis": null,
+    "Lymphoma": null
+   }
+  }
+ ],
+ "results": {
+  "cases": 135,
+  "accuracy": 0.9037,
+  "balanced_accuracy": 0.8824,
+  "without_tests_accuracy": 0.8963,
+  "symptoms_only_accuracy": 0.8815,
+  "per_disease": [
+   {
+    "disease": "Sarcoidosis",
+    "cases": 35,
+    "sensitivity": 0.6857,
+    "specificity": 0.98,
+    "auc": 0.986
+   },
+   {
+    "disease": "Tuberculosis",
+    "cases": 48,
+    "sensitivity": 1.0,
+    "specificity": 0.9425,
+    "auc": 1.0
+   },
+   {
+    "disease": "Lymphoma",
+    "cases": 52,
+    "sensitivity": 0.9615,
+    "specificity": 0.9277,
+    "auc": 0.988
+   }
+  ],
+  "confusion": {
+   "rows_actual": [
     "Sarcoidosis",
     "Tuberculosis",
-    "Lymphoma",
-    "Other"
-  ],
-  "colors": {
-    "Sarcoidosis": "#257de0",
-    "Tuberculosis": "#f47230",
-    "Lymphoma": "#00b894",
-    "Other": "#f2a600"
-  },
-  "class_prior": {
-    "Sarcoidosis": 0.25,
-    "Tuberculosis": 0.25,
-    "Lymphoma": 0.25,
-    "Other": 0.25
-  },
-  "method": "Naive Bayes over yes/no findings with expert starting values (m-estimate, weight 10 cases); equal starting chance per disease; leave-one-out cross-validation.",
-  "thresholds": {
-    "ace_high": 52,
-    "esr_high": 20,
-    "crp_high": 10,
-    "anemia": 12,
-    "ldh_high": 250,
-    "wbc_high": 11
-  },
-  "features": [
-    {
-      "id": "fever_fatigue",
-      "label": "Fever / fatigue",
-      "group": "General",
-      "p": {
-        "Sarcoidosis": 0.7544,
-        "Tuberculosis": 0.964,
-        "Lymphoma": 0.918,
-        "Other": 0.853
-      },
-      "recorded": {
-        "Sarcoidosis": 27,
-        "Tuberculosis": 48,
-        "Lymphoma": 52,
-        "Other": 11
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.704,
-        "Tuberculosis": 0.979,
-        "Lymphoma": 0.923,
-        "Other": 0.818
-      }
-    },
-    {
-      "id": "night_sweats",
-      "label": "Night sweats",
-      "group": "General",
-      "p": {
-        "Sarcoidosis": 0.3198,
-        "Tuberculosis": 0.7697,
-        "Lymphoma": 0.625,
-        "Other": 0.3671
-      },
-      "recorded": {
-        "Sarcoidosis": 24,
-        "Tuberculosis": 47,
-        "Lymphoma": 49,
-        "Other": 6
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.208,
-        "Tuberculosis": 0.809,
-        "Lymphoma": 0.633,
-        "Other": 0.0
-      }
-    },
-    {
-      "id": "weight_loss",
-      "label": "Weight loss",
-      "group": "General",
-      "p": {
-        "Sarcoidosis": 0.4751,
-        "Tuberculosis": 0.7922,
-        "Lymphoma": 0.5859,
-        "Other": 0.4291
-      },
-      "recorded": {
-        "Sarcoidosis": 24,
-        "Tuberculosis": 47,
-        "Lymphoma": 50,
-        "Other": 9
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.417,
-        "Tuberculosis": 0.83,
-        "Lymphoma": 0.58,
-        "Other": 0.222
-      }
-    },
-    {
-      "id": "anorexia_nausea",
-      "label": "Loss of appetite / nausea",
-      "group": "General",
-      "p": {
-        "Sarcoidosis": 0.5484,
-        "Tuberculosis": 0.5789,
-        "Lymphoma": 0.4,
-        "Other": 0.4667
-      },
-      "recorded": {
-        "Sarcoidosis": 21,
-        "Tuberculosis": 47,
-        "Lymphoma": 0,
-        "Other": 5
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.714,
-        "Tuberculosis": 0.596,
-        "Lymphoma": null,
-        "Other": 0.8
-      }
-    },
-    {
-      "id": "dyspnea",
-      "label": "Shortness of breath",
-      "group": "Chest",
-      "p": {
-        "Sarcoidosis": 0.6067,
-        "Tuberculosis": 0.5681,
-        "Lymphoma": 0.2268,
-        "Other": 0.4656
-      },
-      "recorded": {
-        "Sarcoidosis": 17,
-        "Tuberculosis": 47,
-        "Lymphoma": 49,
-        "Other": 8
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.706,
-        "Tuberculosis": 0.596,
-        "Lymphoma": 0.184,
-        "Other": 0.5
-      }
-    },
-    {
-      "id": "cough",
-      "label": "Cough",
-      "group": "Chest",
-      "p": {
-        "Sarcoidosis": 0.6,
-        "Tuberculosis": 0.8103,
-        "Lymphoma": 0.2308,
-        "Other": 0.2222
-      },
-      "recorded": {
-        "Sarcoidosis": 15,
-        "Tuberculosis": 48,
-        "Lymphoma": 3,
-        "Other": 8
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.667,
-        "Tuberculosis": 0.833,
-        "Lymphoma": 0.333,
-        "Other": 0.125
-      }
-    },
-    {
-      "id": "lymph_nodes",
-      "label": "Enlarged lymph nodes",
-      "group": "Lymph / organs",
-      "p": {
-        "Sarcoidosis": 0.4167,
-        "Tuberculosis": 0.2727,
-        "Lymphoma": 0.4677,
-        "Other": 0.3125
-      },
-      "recorded": {
-        "Sarcoidosis": 14,
-        "Tuberculosis": 1,
-        "Lymphoma": 52,
-        "Other": 6
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.429,
-        "Tuberculosis": 0.0,
-        "Lymphoma": 0.423,
-        "Other": 0.167
-      }
-    },
-    {
-      "id": "spleen",
-      "label": "Enlarged spleen",
-      "group": "Lymph / organs",
-      "p": {
-        "Sarcoidosis": 0.1429,
-        "Tuberculosis": 0.1,
-        "Lymphoma": 0.322,
-        "Other": 0.1667
-      },
-      "recorded": {
-        "Sarcoidosis": 18,
-        "Tuberculosis": 0,
-        "Lymphoma": 49,
-        "Other": 2
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.167,
-        "Tuberculosis": null,
-        "Lymphoma": 0.327,
-        "Other": 0.5
-      }
-    },
-    {
-      "id": "liver",
-      "label": "Enlarged liver",
-      "group": "Lymph / organs",
-      "p": {
-        "Sarcoidosis": 0.15,
-        "Tuberculosis": 0.0909,
-        "Lymphoma": 0.2339,
-        "Other": 0.2333
-      },
-      "recorded": {
-        "Sarcoidosis": 20,
-        "Tuberculosis": 1,
-        "Lymphoma": 52,
-        "Other": 5
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.15,
-        "Tuberculosis": 0.0,
-        "Lymphoma": 0.231,
-        "Other": 0.4
-      }
-    },
-    {
-      "id": "abdominal",
-      "label": "Abdominal / bowel symptoms",
-      "group": "Lymph / organs",
-      "p": {
-        "Sarcoidosis": 0.387,
-        "Tuberculosis": 0.1839,
-        "Lymphoma": 0.4997,
-        "Other": 0.2885
-      },
-      "recorded": {
-        "Sarcoidosis": 30,
-        "Tuberculosis": 47,
-        "Lymphoma": 49,
-        "Other": 9
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.4,
-        "Tuberculosis": 0.149,
-        "Lymphoma": 0.531,
-        "Other": 0.222
-      }
-    },
-    {
-      "id": "joint_bone",
-      "label": "Joint / bone pain",
-      "group": "Other",
-      "p": {
-        "Sarcoidosis": 0.3684,
-        "Tuberculosis": 0.1053,
-        "Lymphoma": 0.1,
-        "Other": 0.1
-      },
-      "recorded": {
-        "Sarcoidosis": 28,
-        "Tuberculosis": 47,
-        "Lymphoma": 0,
-        "Other": 5
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.393,
-        "Tuberculosis": 0.106,
-        "Lymphoma": null,
-        "Other": 0.0
-      }
-    },
-    {
-      "id": "skin",
-      "label": "Skin lesions",
-      "group": "Other",
-      "p": {
-        "Sarcoidosis": 0.413,
-        "Tuberculosis": 0.2105,
-        "Lymphoma": 0.1818,
-        "Other": 0.125
-      },
-      "recorded": {
-        "Sarcoidosis": 13,
-        "Tuberculosis": 47,
-        "Lymphoma": 1,
-        "Other": 6
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.538,
-        "Tuberculosis": 0.234,
-        "Lymphoma": 1.0,
-        "Other": 0.167
-      }
-    },
-    {
-      "id": "neuro",
-      "label": "Nerve / neurological symptoms",
-      "group": "Other",
-      "p": {
-        "Sarcoidosis": 0.1905,
-        "Tuberculosis": 0.1404,
-        "Lymphoma": 0.1818,
-        "Other": 0.1471
-      },
-      "recorded": {
-        "Sarcoidosis": 11,
-        "Tuberculosis": 47,
-        "Lymphoma": 1,
-        "Other": 7
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.273,
-        "Tuberculosis": 0.149,
-        "Lymphoma": 1.0,
-        "Other": 0.143
-      }
-    },
-    {
-      "id": "cxr_abnormal",
-      "label": "Abnormal chest X-ray",
-      "group": "Tests",
-      "p": {
-        "Sarcoidosis": 0.8,
-        "Tuberculosis": 0.8298,
-        "Lymphoma": 0.3636,
-        "Other": 0.4615
-      },
-      "recorded": {
-        "Sarcoidosis": 5,
-        "Tuberculosis": 37,
-        "Lymphoma": 1,
-        "Other": 3
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.6,
-        "Tuberculosis": 0.838,
-        "Lymphoma": 0.0,
-        "Other": 0.667
-      }
-    },
-    {
-      "id": "tb_test_pos",
-      "label": "Positive TB test (IGRA / TST)",
-      "group": "Tests",
-      "p": {
-        "Sarcoidosis": 0.0417,
-        "Tuberculosis": 0.9681,
-        "Lymphoma": 0.1,
-        "Other": 0.0769
-      },
-      "recorded": {
-        "Sarcoidosis": 2,
-        "Tuberculosis": 37,
-        "Lymphoma": 0,
-        "Other": 3
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.0,
-        "Tuberculosis": 1.0,
-        "Lymphoma": null,
-        "Other": 0.0
-      }
-    },
-    {
-      "id": "ace_high",
-      "label": "High ACE (>52 U/L)",
-      "group": "Labs",
-      "p": {
-        "Sarcoidosis": 0.6,
-        "Tuberculosis": 0.1364,
-        "Lymphoma": 0.0909,
-        "Other": 0.0909
-      },
-      "recorded": {
-        "Sarcoidosis": 15,
-        "Tuberculosis": 1,
-        "Lymphoma": 1,
-        "Other": 1
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.6,
-        "Tuberculosis": 0.0,
-        "Lymphoma": 0.0,
-        "Other": 0.0
-      }
-    },
-    {
-      "id": "esr_high",
-      "label": "High ESR (>20 mm/h)",
-      "group": "Labs",
-      "p": {
-        "Sarcoidosis": 0.5833,
-        "Tuberculosis": 0.9623,
-        "Lymphoma": 0.9483,
-        "Other": 0.6429
-      },
-      "recorded": {
-        "Sarcoidosis": 2,
-        "Tuberculosis": 43,
-        "Lymphoma": 48,
-        "Other": 4
-      },
-      "present_pct": {
-        "Sarcoidosis": 1.0,
-        "Tuberculosis": 1.0,
-        "Lymphoma": 1.0,
-        "Other": 1.0
-      }
-    },
-    {
-      "id": "crp_high",
-      "label": "High CRP (>10 mg/L)",
-      "group": "Labs",
-      "p": {
-        "Sarcoidosis": 0.4615,
-        "Tuberculosis": 0.9592,
-        "Lymphoma": 0.9138,
-        "Other": 0.6923
-      },
-      "recorded": {
-        "Sarcoidosis": 3,
-        "Tuberculosis": 39,
-        "Lymphoma": 48,
-        "Other": 3
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.667,
-        "Tuberculosis": 1.0,
-        "Lymphoma": 0.979,
-        "Other": 1.0
-      }
-    },
-    {
-      "id": "anemia",
-      "label": "Low hemoglobin (<12 g/dL)",
-      "group": "Labs",
-      "p": {
-        "Sarcoidosis": 0.2,
-        "Tuberculosis": 0.62,
-        "Lymphoma": 0.8448,
-        "Other": 0.3571
-      },
-      "recorded": {
-        "Sarcoidosis": 0,
-        "Tuberculosis": 40,
-        "Lymphoma": 48,
-        "Other": 4
-      },
-      "present_pct": {
-        "Sarcoidosis": null,
-        "Tuberculosis": 0.65,
-        "Lymphoma": 0.917,
-        "Other": 0.5
-      }
-    },
-    {
-      "id": "ldh_high",
-      "label": "High LDH (>250 U/L)",
-      "group": "Labs",
-      "p": {
-        "Sarcoidosis": 0.3,
-        "Tuberculosis": 0.3,
-        "Lymphoma": 0.9322,
-        "Other": 0.3636
-      },
-      "recorded": {
-        "Sarcoidosis": 0,
-        "Tuberculosis": 0,
-        "Lymphoma": 49,
-        "Other": 1
-      },
-      "present_pct": {
-        "Sarcoidosis": null,
-        "Tuberculosis": null,
-        "Lymphoma": 0.98,
-        "Other": 1.0
-      }
-    },
-    {
-      "id": "wbc_high",
-      "label": "High WBC (>11 ×10⁹/L)",
-      "group": "Labs",
-      "p": {
-        "Sarcoidosis": 0.1667,
-        "Tuberculosis": 0.2549,
-        "Lymphoma": 0.2241,
-        "Other": 0.3077
-      },
-      "recorded": {
-        "Sarcoidosis": 2,
-        "Tuberculosis": 41,
-        "Lymphoma": 48,
-        "Other": 3
-      },
-      "present_pct": {
-        "Sarcoidosis": 0.5,
-        "Tuberculosis": 0.268,
-        "Lymphoma": 0.229,
-        "Other": 0.333
-      }
-    }
-  ],
-  "points": [
-    {
-      "finding": "Fever / fatigue",
-      "Sarcoidosis": -0.5,
-      "Tuberculosis": 0.4,
-      "Lymphoma": 0.2,
-      "Other": -0.1
-    },
-    {
-      "finding": "Night sweats",
-      "Sarcoidosis": -1.8,
-      "Tuberculosis": 1.6,
-      "Lymphoma": 0.7,
-      "Other": -1.3
-    },
-    {
-      "finding": "Weight loss",
-      "Sarcoidosis": -0.7,
-      "Tuberculosis": 1.3,
-      "Lymphoma": 0.1,
-      "Other": -1.1
-    },
-    {
-      "finding": "Loss of appetite / nausea",
-      "Sarcoidosis": 0.4,
-      "Tuberculosis": 0.6,
-      "Lymphoma": -0.8,
-      "Other": -0.3
-    },
-    {
-      "finding": "Shortness of breath",
-      "Sarcoidosis": 1.1,
-      "Tuberculosis": 0.8,
-      "Lymphoma": -2.5,
-      "Other": -0.0
-    },
-    {
-      "finding": "Cough",
-      "Sarcoidosis": 1.0,
-      "Tuberculosis": 2.4,
-      "Lymphoma": -2.5,
-      "Other": -2.6
-    },
-    {
-      "finding": "Enlarged lymph nodes",
-      "Sarcoidosis": 0.5,
-      "Tuberculosis": -1.1,
-      "Lymphoma": 1.0,
-      "Other": -0.6
-    },
-    {
-      "finding": "Enlarged spleen",
-      "Sarcoidosis": -0.9,
-      "Tuberculosis": -2.1,
-      "Lymphoma": 2.5,
-      "Other": -0.4
-    },
-    {
-      "finding": "Enlarged liver",
-      "Sarcoidosis": -0.6,
-      "Tuberculosis": -2.4,
-      "Lymphoma": 1.1,
-      "Other": 1.1
-    },
-    {
-      "finding": "Abdominal / bowel symptoms",
-      "Sarcoidosis": 0.5,
-      "Tuberculosis": -2.2,
-      "Lymphoma": 1.6,
-      "Other": -0.6
-    },
-    {
-      "finding": "Joint / bone pain",
-      "Sarcoidosis": 3.7,
-      "Tuberculosis": -1.7,
-      "Lymphoma": -1.9,
-      "Other": -1.9
-    },
-    {
-      "finding": "Skin lesions",
-      "Sarcoidosis": 2.5,
-      "Tuberculosis": -0.4,
-      "Lymphoma": -0.9,
-      "Other": -2.2
-    },
-    {
-      "finding": "Nerve / neurological symptoms",
-      "Sarcoidosis": 0.6,
-      "Tuberculosis": -0.6,
-      "Lymphoma": 0.4,
-      "Other": -0.4
-    },
-    {
-      "finding": "Abnormal chest X-ray",
-      "Sarcoidosis": 1.1,
-      "Tuberculosis": 1.2,
-      "Lymphoma": -1.9,
-      "Other": -1.1
-    },
-    {
-      "finding": "Positive TB test (IGRA / TST)",
-      "Sarcoidosis": -6.4,
-      "Tuberculosis": 7.5,
-      "Lymphoma": -3.7,
-      "Other": -4.5
-    },
-    {
-      "finding": "High ACE (>52 U/L)",
-      "Sarcoidosis": 5.0,
-      "Tuberculosis": -1.9,
-      "Lymphoma": -3.2,
-      "Other": -3.2
-    },
-    {
-      "finding": "High ESR (>20 mm/h)",
-      "Sarcoidosis": -1.1,
-      "Tuberculosis": 0.8,
-      "Lymphoma": 0.8,
-      "Other": -0.7
-    },
-    {
-      "finding": "High CRP (>10 mg/L)",
-      "Sarcoidosis": -1.8,
-      "Tuberculosis": 1.0,
-      "Lymphoma": 0.8,
-      "Other": -0.3
-    },
-    {
-      "finding": "Low hemoglobin (<12 g/dL)",
-      "Sarcoidosis": -3.2,
-      "Tuberculosis": 0.8,
-      "Lymphoma": 2.2,
-      "Other": -1.3
-    },
-    {
-      "finding": "High LDH (>250 U/L)",
-      "Sarcoidosis": -1.7,
-      "Tuberculosis": -1.7,
-      "Lymphoma": 3.1,
-      "Other": -1.0
-    },
-    {
-      "finding": "High WBC (>11 ×10⁹/L)",
-      "Sarcoidosis": -1.3,
-      "Tuberculosis": 0.3,
-      "Lymphoma": -0.2,
-      "Other": 1.0
-    }
-  ],
-  "results": {
-    "cases": 146,
-    "accuracy": 0.767,
-    "balanced_accuracy": 0.686,
-    "per_disease": [
-      {
-        "disease": "Sarcoidosis",
-        "cases": 35,
-        "sensitivity": 0.4857,
-        "specificity": 0.9459,
-        "auc": 0.922
-      },
-      {
-        "disease": "Tuberculosis",
-        "cases": 48,
-        "sensitivity": 0.9583,
-        "specificity": 0.9082,
-        "auc": 0.976
-      },
-      {
-        "disease": "Lymphoma",
-        "cases": 52,
-        "sensitivity": 0.8462,
-        "specificity": 0.883,
-        "auc": 0.925
-      },
-      {
-        "disease": "Other",
-        "cases": 11,
-        "sensitivity": 0.4545,
-        "specificity": 0.9407,
-        "auc": 0.814
-      }
+    "Lymphoma"
+   ],
+   "cols_predicted": [
+    "Sarcoidosis",
+    "Tuberculosis",
+    "Lymphoma"
+   ],
+   "matrix": [
+    [
+     24,
+     5,
+     6
     ],
-    "confusion": {
-      "rows_actual": [
-        "Sarcoidosis",
-        "Tuberculosis",
-        "Lymphoma",
-        "Other"
-      ],
-      "cols_predicted": [
-        "Sarcoidosis",
-        "Tuberculosis",
-        "Lymphoma",
-        "Other"
-      ],
-      "matrix": [
-        [
-          17,
-          7,
-          4,
-          7
-        ],
-        [
-          0,
-          46,
-          2,
-          0
-        ],
-        [
-          5,
-          2,
-          44,
-          1
-        ],
-        [
-          1,
-          0,
-          5,
-          5
-        ]
-      ]
-    }
+    [
+     0,
+     48,
+     0
+    ],
+    [
+     2,
+     0,
+     50
+    ]
+   ]
+  }
+ },
+ "test_vectors": [
+  {
+   "case": "TB-1",
+   "symptoms": [
+    "fever",
+    "fatigue",
+    "night_sweats",
+    "weight_loss",
+    "anorexia_nausea",
+    "cough",
+    "skin"
+   ],
+   "labs": {
+    "crp": 56.0,
+    "esr": 93.0,
+    "hemoglobin": 12.8,
+    "wbc": 12.3
+   },
+   "tests": {
+    "tb_test": "positive",
+    "sputum": "positive"
+   },
+   "expected": [
+    8e-06,
+    0.999882,
+    0.00011
+   ]
   },
-  "test_vectors": [
-    {
-      "name": "Typical sarcoidosis",
-      "input": {
-        "cough": 1,
-        "dyspnea": 1,
-        "cxr_abnormal": 1,
-        "ace_high": 1,
-        "skin": 1,
-        "tb_test_pos": 0
-      },
-      "expected_pct": {
-        "Sarcoidosis": 98,
-        "Tuberculosis": 0,
-        "Lymphoma": 0,
-        "Other": 1
-      }
-    },
-    {
-      "name": "Typical TB",
-      "input": {
-        "fever_fatigue": 1,
-        "night_sweats": 1,
-        "weight_loss": 1,
-        "cough": 1,
-        "tb_test_pos": 1
-      },
-      "expected_pct": {
-        "Sarcoidosis": 1,
-        "Tuberculosis": 97,
-        "Lymphoma": 2,
-        "Other": 0
-      }
-    },
-    {
-      "name": "Typical lymphoma",
-      "input": {
-        "lymph_nodes": 1,
-        "spleen": 1,
-        "night_sweats": 1,
-        "weight_loss": 1,
-        "ldh_high": 1
-      },
-      "expected_pct": {
-        "Sarcoidosis": 4,
-        "Tuberculosis": 8,
-        "Lymphoma": 83,
-        "Other": 5
-      }
-    },
-    {
-      "name": "Nothing entered",
-      "input": {},
-      "expected_pct": {
-        "Sarcoidosis": 25,
-        "Tuberculosis": 25,
-        "Lymphoma": 25,
-        "Other": 25
-      }
-    }
-  ],
-  "warnings": [
-    "Each disease's cases come mostly from its own spreadsheet; part of what separates them may be the file, not the disease.",
-    "TB and lymphoma files have no unrecorded symptoms and the lymphoma labs are complete; values should be confirmed against the source papers.",
-    "Some findings are recorded for only some diseases; there, rough expert starting values do the work.",
-    "'Other' has only 11 mixed cases."
-  ],
-  "disclaimer": "Research prototype. It ranks likely diseases among sarcoidosis, TB and lymphoma; it does not diagnose."
+  {
+   "case": "TB-21",
+   "symptoms": [
+    "fever",
+    "fatigue",
+    "night_sweats",
+    "weight_loss",
+    "urinary"
+   ],
+   "labs": {
+    "crp": 60.0,
+    "esr": 73.0,
+    "hemoglobin": 12.8,
+    "wbc": 8.8
+   },
+   "tests": {
+    "sputum": "positive"
+   },
+   "expected": [
+    4.2e-05,
+    0.997752,
+    0.002206
+   ]
+  },
+  {
+   "case": "TB-41",
+   "symptoms": [
+    "fever",
+    "fatigue",
+    "night_sweats",
+    "weight_loss",
+    "anorexia_nausea",
+    "cough"
+   ],
+   "labs": {
+    "crp": 81.0,
+    "esr": 57.0,
+    "hemoglobin": 9.8,
+    "wbc": 13.1
+   },
+   "tests": {
+    "tb_test": "positive",
+    "sputum": "positive"
+   },
+   "expected": [
+    2e-06,
+    0.999841,
+    0.000157
+   ]
+  },
+  {
+   "case": "LY-15",
+   "symptoms": [
+    "fever",
+    "fatigue",
+    "night_sweats",
+    "weight_loss",
+    "itching",
+    "dyspnea",
+    "mass",
+    "spleen",
+    "liver",
+    "abdominal_pain"
+   ],
+   "labs": {
+    "crp": 91.0,
+    "esr": 110.0,
+    "hemoglobin": 8.1,
+    "wbc": 4.2,
+    "platelets": 95.0,
+    "ldh": 1420.0,
+    "b2m": 7.2
+   },
+   "tests": {},
+   "expected": [
+    0.0,
+    1e-05,
+    0.99999
+   ]
+  },
+  {
+   "case": "SA-7",
+   "symptoms": [
+    "fatigue",
+    "skin"
+   ],
+   "labs": {
+    "ace": 14.2,
+    "crp": 6.56,
+    "wbc": 15.0
+   },
+   "tests": {
+    "tb_test": "negative"
+   },
+   "expected": [
+    0.428424,
+    0.308094,
+    0.263482
+   ]
+  },
+  {
+   "case": "SA-45",
+   "symptoms": [
+    "fatigue",
+    "anorexia_nausea",
+    "cough",
+    "dyspnea"
+   ],
+   "labs": {},
+   "tests": {},
+   "expected": [
+    0.372042,
+    0.597719,
+    0.030239
+   ]
+  }
+ ],
+ "warnings": [
+  "The scan, biopsy, eye and heart test results have no case data yet: their points come from clinical estimates only.",
+  "Each disease comes mostly from its own file, so differences in how the files were filled in can make the test look better than real use.",
+  "The lymphoma file looks generated (no missing values, itching in 92% of cases) - please check with real cases.",
+  "For students and research only. Not for diagnosing patients."
+ ],
+ "disclaimer": "Research prototype for students. It ranks three possible diseases; it does not diagnose."
 }

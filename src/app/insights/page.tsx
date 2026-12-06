@@ -61,7 +61,7 @@ export default function InsightsPage() {
             </h1>
             <p className="mt-3 text-[17px] text-muted-foreground leading-relaxed">
               Findings from {multi.results.cases} published clinical cases of
-              sarcoidosis, tuberculosis, lymphoma and other look-alikes, and
+              sarcoidosis, tuberculosis and lymphoma, and
               how well the disease model tells them apart.
             </p>
           </div>
@@ -101,7 +101,7 @@ export default function InsightsPage() {
             {multi.results.cases} cases
           </p>
           <p className="mt-1 text-[14px] text-muted-foreground">
-            {multi.results.per_disease.map((d) => `${d.cases} ${d.disease === "Other" ? "other" : d.disease.toLowerCase()}`).join(" · ")}
+            {multi.results.per_disease.map((d) => `${d.cases} ${d.disease.toLowerCase()}`).join(" · ")}
           </p>
         </div>
 
@@ -185,7 +185,7 @@ export default function InsightsPage() {
           Sarcoidosis vs. Tuberculosis vs. Lymphoma
         </h2>
         <p className="text-[14px] text-muted-foreground mb-6">
-          {multi.results.cases} published cases ({multi.results.per_disease.map((d) => `${d.cases} ${d.disease === "Other" ? "other look-alikes" : d.disease.toLowerCase()}`).join(", ")}).
+          {multi.results.cases} published cases ({multi.results.per_disease.map((d) => `${d.cases} ${d.disease.toLowerCase()}`).join(", ")}).
           Leave-one-out test: the right disease was picked {Math.round(multi.results.accuracy * 100)}% of the time
           (balanced accuracy {Math.round(multi.results.balanced_accuracy * 100)}%).
         </p>
